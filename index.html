@@ -920,7 +920,7 @@ function trHead(name){
 }
 const hName = nm => trHead(nm)[0];          // the name used for matching upload headers
 const TR = () => UI.trans;
-const dispName = r => TR() ? trText(r.name) : r.name;
+const dispName = r => r.name;          // product names are always shown exactly as in the master list (never translated)
 const dispNote = r => TR() ? trText(r.note) : r.note;
 
 /* ---------- sheet definitions (mirrors the Excel template) ---------- */
