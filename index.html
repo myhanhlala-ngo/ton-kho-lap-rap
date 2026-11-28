@@ -264,7 +264,7 @@ body.xform .tab:not(.on){outline:2px dashed #7FD3A8;outline-offset:2px}
 .ds i{width:9px;height:9px;border-radius:50%}
 .ds span:not(.dn){display:flex;flex-direction:column;line-height:1.1;text-align:left}.ds b{font-size:13.5px}.ds small{font-size:10px;color:var(--mut)}
 .ds.on{background:var(--navy);border-color:var(--navy);color:#fff}.ds.on small{color:#AFC0D8}.ds.on .dn{background:var(--acc);color:var(--navy)}
-.dband{margin-top:14px;display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:12px;padding:14px;border-radius:14px;background:linear-gradient(135deg,#0F2747,#1B3A66)}
+.dband{margin-top:14px;display:grid;grid-template-columns:repeat(6,minmax(170px,1fr));gap:12px;padding:14px;border-radius:14px;background:linear-gradient(135deg,#0F2747,#1B3A66)}.dband.d7{grid-template-columns:repeat(7,minmax(140px,1fr))}
 .dk{position:relative;overflow:hidden;background:#fff;border-radius:11px;padding:14px 16px 13px;border-top:4px solid var(--a)}
 .dk::after{content:'';position:absolute;right:-26px;bottom:-34px;width:96px;height:96px;border-radius:50%;background:var(--a);opacity:.07}
 .dkh{display:flex;gap:10px;align-items:center}
@@ -315,7 +315,7 @@ body.xform .tab:not(.on){outline:2px dashed #7FD3A8;outline-offset:2px}
 #dtip b{display:block;font-size:12.5px;margin-bottom:2px;color:#FCD34D}
 .sheet tr.dflash td{animation:dfl 1.6s ease}
 @keyframes dfl{0%,60%{box-shadow:inset 0 0 0 999px rgba(245,179,1,.35)}100%{box-shadow:none}}
-@media (max-width:1300px){.dband{grid-template-columns:repeat(3,1fr)}.dpan{grid-template-columns:1fr 1fr}.dpan section:nth-child(3){grid-column:1/-1}}
+@media (max-width:1300px){.dband,.dband.d7{grid-template-columns:repeat(3,1fr)}.dpan{grid-template-columns:1fr 1fr}.dpan section:nth-child(3){grid-column:1/-1}}
 @media print{#dash{display:none!important}}
 
 #dash>.dband:first-of-type{margin-top:14px}#dash>.dst+.dband{margin-top:12px}
@@ -2856,20 +2856,23 @@ function dRows(w, sub) {
   const out = []; const blank = (v) => v == null || v === ''; const mc = (c) => opCol(si, c); const nmS = (sub.sheet || w.sheet);
   const T = siT(nmS); const cc = T ? T.info.code : mc(w.code), nc = T ? T.info.name : mc(w.name), mdc = T ? T.info.model : mc(w.model);
   const t = siSheet(nmS); const rowsOk = t ? new Set([].concat(...t.rows.values())) : null; let no = 0;
+  const HX = t ? dHdrCols(t) : {}; const np = (r, c) => { const v = getC(si, r, c).v; return typeof v === 'number' ? v : 0; };
   for (const r of G[si].R) {
     const code = getC(si, r, cc).v; if ((rowsOk && !rowsOk.has(r)) || blank(code)) continue; no++;
     const n = (c) => { const v = getC(si, r, mc(c)).v; return typeof v === 'number' ? v : 0; };
     const erpBlank = sub.erp.every((c) => blank(getC(si, r, mc(c)).v)); const filled = sub.inp.some((c) => !blank(getC(si, r, mc(c)).v));
-    const erp = sub.erp.reduce((a, c) => a + n(c), 0), act = sub.act(n), diff = act - erp;
+    const erp = sub.erp.reduce((a, c) => a + n(c), 0), act = HX.tong1 ? np(r, HX.tong1) : sub.act(n), pend = HX.tong1 ? HX.pend.reduce((a, c) => a + np(r, c), 0) : 0, diff = act + pend - erp;
     const st = erpBlank && !filled ? 'none' : Math.abs(diff) < 1e-9 ? 'ok' : diff > 0 ? 'over' : 'short';
-    out.push({ si, r, no, code: String(code), name: String(getC(si, r, nc).v ?? ''), model: String(getC(si, r, mdc).v ?? '').trim().replace(/;+$/, '') || '—', erp, act: st === 'none' ? 0 : act, diff: st === 'none' ? 0 : diff, st });
+    out.push({ si, r, no, code: String(code), name: String(getC(si, r, nc).v ?? ''), model: String(getC(si, r, mdc).v ?? '').trim().replace(/;+$/, '') || '—', erp, act: st === 'none' ? 0 : act, pend: st === 'none' ? 0 : pend, diff: st === 'none' ? 0 : diff, st });
   }
   return out;
 }
+function dHdrCols(t) { const H = siHeaders(t); const o = { tong1: 0, pend: [] };
+  for (const c in H) { const L = H[c].leaf || '', A = H[c].all || ''; if (!o.tong1 && /tong\s*1\b/.test(L)) o.tong1 = +c; if (/phieu nhap tam|tai che/.test(L) && !/ton kho erp|erp 재고/.test(A)) o.pend.push(+c); } return o; }
 function dStats(rows) {
-  const s = { n: rows.length, ok: 0, over: 0, short: 0, none: 0, erp: 0, act: 0, plus: 0, minus: 0, absd: 0 };
-  for (const x of rows) { s[x.st]++; s.erp += x.erp; s.act += x.act; if (x.diff > 0) s.plus += x.diff; else s.minus += x.diff; s.absd += Math.abs(x.diff); }
-  s.chk = s.n - s.none; s.net = s.act - s.erp; s.accCode = s.chk ? s.ok / s.chk : 0; s.accQty = s.erp ? Math.max(0, 1 - s.absd / s.erp) : (s.chk && !s.absd ? 1 : 0);
+  const s = { n: rows.length, ok: 0, over: 0, short: 0, none: 0, erp: 0, act: 0, pend: 0, plus: 0, minus: 0, absd: 0 };
+  for (const x of rows) { s[x.st]++; s.erp += x.erp; s.act += x.act; s.pend += x.pend || 0; if (x.diff > 0) s.plus += x.diff; else s.minus += x.diff; s.absd += Math.abs(x.diff); }
+  s.chk = s.n - s.none; s.net = s.act + s.pend - s.erp; s.accCode = s.chk ? s.ok / s.chk : 0; s.accQty = s.erp ? Math.max(0, 1 - s.absd / s.erp) : (s.chk && !s.absd ? 1 : 0);
   return s;
 }
 function dCur() { // current dashboard context from active sheet
@@ -2880,7 +2883,7 @@ function dCur() { // current dashboard context from active sheet
     return { w: null, rows, overview: true }; }
   return null;
 }
-const DICON = { box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>', db: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+const DICON = { doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/><circle cx="19" cy="19" r="3"/><path d="M19 17.6v1.6M19 20.3v.2"/>', box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>', db: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
   chk: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>', bal: '<path d="M12 4v16M7 20h10M5 8h14M5 8l-3 6a3 3 0 006 0L5 8zM19 8l-3 6a3 3 0 006 0l-3-6z"/>',
   warn: '<path d="M12 4l9 16H3L12 4z"/><path d="M12 10v4M12 17v.5"/>', tgt: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2"/>' };
 const dic = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${DICON[k]}</svg>`;
@@ -2926,14 +2929,16 @@ function dRender() {
   if (DST.fold) { d.innerHTML = whTabs; dFilter(ctx); return; }
   const fxL = (txt) => { const si = dSheetIdx(sub.sheet || w.sheet); return si < 0 ? txt : txt.replace(/\b[A-Z]{1,2}\b/g, (L) => { const c = opCol(si, [...L].reduce((x, ch) => x * 26 + ch.charCodeAt(0) - 64, 0)); return c ? colName(c) : L; }); };
   const fE = sub ? fxL(sub.fE) : lt('ERP = Σ các kho', 'ERP = 창고 합계'), fA = sub ? fxL(sub.fA) : lt('Thực tế = Σ các kho', '실물 = 창고 합계');
+  const HXc = (() => { const t9 = siSheet(sub ? sub.sheet || w.sheet : ''); return t9 ? dHdrCols(t9) : { tong1: 0, pend: [] }; })();
   const cards = dCard('#3B82F6', 'box', 'Tổng mã hàng', '품목 수', s.n, lt('mã', '품목'), chip('g', '✓ ' + lt('Đã kiểm ', '실사 ') + s.chk) + chip('', lt('Chưa kiểm ', '미실사 ') + s.none)) +
     dCard('#64748B', 'db', 'Tồn ERP', '전산 재고', dn(s.erp), 'EA', chip('', fE)) +
-    dCard('#2563EB', 'chk', 'Tồn thực tế', '실물 재고', dn(s.act), 'EA', chip('b', LANG === 'ko' ? fA.replace('Thực tế', '실물') : fA)) +
+    dCard('#2563EB', 'chk', 'Tồn thực tế', '실물 재고', dn(s.act), 'EA', chip('b', HXc.tong1 ? lt('Thực tế = Tổng 1 (', '실물 = 합계 1 (') + colName(HXc.tong1) + ')' : LANG === 'ko' ? fA.replace('Thực tế', '실물') : fA)) +
+    (HXc.tong1 && HXc.pend.length ? dCard('#7C3AED', 'doc', 'Phiếu chưa đăng ERP', 'ERP 미반영 전표', dn(s.pend), 'EA', chip('', HXc.pend.map((c) => colName(c)).join(' + ')) + chip('b', rows.filter((x) => x.pend).length + lt(' mã', ' 품목'))) : '') +
     dCard('#DC2626', 'bal', 'Chênh lệch ròng', '순차이', `<span class="${s.net < 0 ? 'neg' : s.net > 0 ? 'pos' : ''}">${dsn(s.net)}</span>`, 'EA', chip('b', '▲ ' + dn(s.plus)) + chip('r', '▼ ' + dn(s.minus))) +
     dCard('#F59E0B', 'warn', 'Mã chênh lệch', '차이 품목', s.over + s.short, lt('mã', '품목'), chip('b', lt('Thừa ', '과잉 ') + s.over) + chip('r', lt('Thiếu ', '부족 ') + s.short)) +
     dCard('#E11D48', 'tgt', 'Độ chính xác', '재고 정확도', dpct(s.accCode), '%', chip('g', lt('Theo số lượng: ', '수량 기준: ') + dpct(s.accQty) + '%'), `<div class="dpb"><i style="width:${s.accCode * 100}%"></i></div>`);
   const p1t = ctx.overview ? dl('Theo kho · ERP vs Thực tế', '창고별') : dl('Theo Model · ERP vs Thực tế', '모델별');
-  d.innerHTML = whTabs + `<div class="dband">${cards}</div>
+  d.innerHTML = whTabs + `<div class="dband${HXc.tong1 && HXc.pend.length ? ' d7' : ''}">${cards}</div>
   <div class="dpan"><section><h4>${p1t}<span class="dleg"><i class="e"></i>ERP <i class="a"></i>${lt('Thực tế', '실물')}</span></h4><div class="dsc">${dModel(rows)}</div></section>
   <section><h4>${dl('Trạng thái đối chiếu', '대사 결과')}</h4>${dDonut(s)}</section>
   <section><h4>${dl('Top 10 mã chênh lệch', '차이 상위 10 품목')}<span class="dh">${dl('bấm để tới dòng', '클릭 → 행 이동')}</span></h4><div class="dsc">${dTop(rows)}</div></section></div>` +
