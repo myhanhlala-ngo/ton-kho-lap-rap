@@ -1322,11 +1322,35 @@ function autoZoom(sec) { if (sec._userZ) return; const W = $('#wrap').clientWidt
 function fitWidth(sec) {
   const avail = sec.clientWidth - 4 - hdgW(); if (avail < 300) return false; let changed = false;
   for (const tbl of sec.querySelectorAll(':scope > table')) { const cols = [...tbl.querySelectorAll('col')]; if (!cols.length) continue;
-    const base = cols.map((c) => { if (!c.dataset.wb) c.dataset.wb = c.dataset.w0 || parseFloat(c.style.width) || 64; return +c.dataset.wb; });
-    const sum = base.reduce((x, y) => x + y, 0); const f = Math.min(2.2, Math.max(0.8, avail / sum)); if (tbl._fitA === avail && tbl._fitF === f) continue;
-    let tw = 0; const ws = base.map((w) => Math.floor(w * f * 10) / 10); ws[ws.length - 1] += Math.max(0, Math.floor((sum * f - ws.reduce((x, y) => x + y, 0)) * 10) / 10);
+    const base0 = cols.map((c) => { if (!c.dataset.wb) c.dataset.wb = c.dataset.w0 || parseFloat(c.style.width) || 64; return +c.dataset.wb; });
+    const need = contentWidths(sec, tbl, cols.length); const base = need || base0; const sig = base.join(',');
+    const sum = base.reduce((x, y) => x + y, 0); const f = Math.min(2.2, Math.max(0.8, avail / sum)); if (tbl._fitA === avail && tbl._fitF === f && tbl._sig === sig) continue;
+    let ws;
+    if (need && sum < avail) { // spare room: shared out in proportion to what each column needs, but no column more than ~1.5× its content; the rest evenly
+      let extra = avail - sum; ws = base.slice(); const cap = base.map((w) => Math.max(w * 0.6, 34)); // even share per column (narrow number columns breathe, long text columns do not balloon)
+      for (let k = 0; k < 6 && extra > 1; k++) { const open = ws.map((w, j) => w - base[j] < cap[j] - 0.5); const nOpen = open.filter(Boolean).length; if (!nOpen) break; const share = extra / nOpen; let used = 0;
+        ws = ws.map((w, j) => { if (!open[j]) return w; const add = Math.min(share, cap[j] - (w - base[j])); used += add; return w + add; }); extra -= used; }
+      if (extra > 1) ws = ws.map((w) => w + extra / ws.length); ws = ws.map((w) => Math.floor(w * 10) / 10);
+    } else { ws = base.map((w) => Math.floor(w * f * 10) / 10); }
+    ws[ws.length - 1] += Math.max(0, Math.floor((Math.min(avail, sum * f) - ws.reduce((x, y) => x + y, 0)) * 10) / 10); let tw = 0; tbl._sig = sig;
     cols.forEach((c, j) => { c.dataset.w0 = ws[j]; c.style.width = ws[j] + 'px'; tw += ws[j]; }); tbl.style.width = tw + 'px'; tbl._fitA = avail; tbl._fitF = f; tbl._settle = 0; cols.forEach((c) => delete c.dataset.ev); changed = true; }
   if (changed) { sec._olDone = false; chartsSoon(); } return changed;
+}
+/* width each column needs to show its content on one line (data) / in at most ~3 lines (titles) */
+const MCTX = document.createElement('canvas').getContext('2d'); const FONTC = new Map();
+function contentWidths(sec, tbl, n) {
+  const si = +sec.dataset.si; const g = G[si]; if (!g || !g.trs.length) return null; const f0 = typeof firstDataRow === 'function' ? firstDataRow(si) : 0; if (!f0) return null;
+  const need = new Array(n).fill(0), hdr = new Array(n).fill(0); const tw = (t, font) => { MCTX.font = font; return MCTX.measureText(t).width; };
+  const fontOf = (td) => { const k = td.className + '|' + (td.style.fontSize || '') + '|' + (td.style.fontWeight || ''); let f = FONTC.get(k); if (!f) { const cs = getComputedStyle(td); f = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; FONTC.set(k, f); } return f; };
+  for (let i = 0; i < g.nr; i++) { if (g.trs[i].closest('table') !== tbl) continue; const r = g.R[i]; const isHead = r < f0;
+    for (let j = 0; j < n; j++) { const td = g.grid[i] && g.grid[i][j]; if (!td) continue; const p = POS.get(td); if (p.i !== i || p.j !== j || p.cs > 1) continue;
+      const t = (td.textContent || '').trim(); if (!t) continue; const font = fontOf(td);
+      if (isHead) { const lines = t.split(/\n/); let word = 0, line = 0; for (const L of lines) { line = Math.max(line, tw(L, font)); for (const w of L.split(/\s+/)) word = Math.max(word, tw(w, font)); }
+        hdr[j] = Math.max(hdr[j], word + 12, Math.min(line + 12, Math.max(word + 12, 78))); }
+      else need[j] = Math.max(need[j], Math.min(tw(t, font) + 14, 420)); } }
+  // a column that only spans titles (e.g. under a merged group) keeps a sensible minimum; input columns stay wide enough to type a number
+  const note = new Array(n).fill(false); for (let i = 0; i < g.nr; i++) { const r = g.R[i]; if (r >= f0) break; for (let j = 0; j < n; j++) { const td = g.grid[i] && g.grid[i][j]; if (td && POS.get(td).cs === 1 && /ghi ch|비고|note|remark/i.test(td.textContent || '')) note[j] = true; } }
+  return need.map((w, j) => Math.ceil(Math.max(w, hdr[j], note[j] ? 170 : 46)));
 }
 function settleWidth(sec) { // columns widened to show their content push the table past the screen → take the room back from the columns that have spare width
   const avail = sec.clientWidth - 4; const _g = hdgW(); const avail2 = avail - _g; if (avail < 300) return;
