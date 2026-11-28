@@ -44,6 +44,9 @@ export async function onRequestPost({ request, env }) {
   for (const p of (b.puts || [])) {
     if (!p || typeof p.k !== 'string' || typeof p.v !== 'string') continue;
     const base = +p.base || 0, c = await cur(p.k);
+    if (c && !c.deleted && p.k.startsWith('m:') && c.v) { // a page with an older build (old tab still open) must not overwrite data saved by a newer build
+      const av = (x) => { try { return +JSON.parse(x).appv || 0; } catch (e) { return 0; } };
+      if (av(c.v) > av(p.v)) { conflicts.push({ k: p.k, v: c.v, rev: c.rev, deleted: 0, old: 1 }); continue; } }
     if (c && c.rev !== base && !(c.deleted && base === 0)) { conflicts.push({ k: p.k, v: c.deleted ? null : c.v, rev: c.rev, deleted: c.deleted ? 1 : 0 }); continue; }
     const rev = await nextRev(db, doc);
     // conditional write: still at the revision we checked (protects against a simultaneous save)
