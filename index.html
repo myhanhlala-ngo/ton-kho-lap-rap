@@ -2676,6 +2676,7 @@ function cloudUI(st) { CLOUD.st = st || CLOUD.st; const el = $('#cloud'); if (!e
   const T = { ok: ['☁', 'Đã đồng bộ', '동기화됨'], saving: ['⟳', 'Đang lưu…', '저장 중…'], off: ['⚠', 'Mất kết nối – sẽ thử lại', '연결 끊김'], key: ['🔒', 'Chỉ xem – bấm nhập mã sửa', '보기 전용 – 수정 코드 입력'] }[CLOUD.st] || ['☁', 'Cloud', 'Cloud'];
   el.className = 'cloud ' + CLOUD.st; el.innerHTML = `<i>${T[0]}</i><span>${LANG === 'ko' ? T[2] : T[1]}${LANG === 'both' ? `<small>${T[2]}</small>` : ''}</span>`;
   el.title = tt('Dữ liệu dùng chung trên Cloudflare D1', 'Cloudflare D1 공유 데이터'); }
+function cloudSave() { try { idb.set('cloudbase', { doc: DOC_ID, sent: CLOUD.sent, revs: CLOUD.revs }); } catch (e) {} }
 function cloudSoon(ms) { if (!CLOUD.on) return; clearTimeout(CLOUD.t); CLOUD.t = setTimeout(cloudPush, ms || 1200); }
 function cloudApply(rows, force) { // server rows -> STATE ; returns true if the open month changed
   for (const r of rows) if (r.k && r.k.startsWith('m:') && r.v && !r.deleted) { try { const a = JSON.parse(r.v).appv || 0; if (a > APPV && !cloudApply._rl) { cloudApply._rl = true; toast('Có phiên bản mới của trang – đang tải lại…', '새 버전이 있어 다시 불러옵니다…', 4000); setTimeout(() => location.reload(), 1500); } } catch (e) {} }
@@ -2695,12 +2696,62 @@ function cloudApply(rows, force) { // server rows -> STATE ; returns true if the
 }
 function cloudMerge(baseS, mine, theirsS) { // 3-way merge of one month: cells I changed win, everything else comes from the other person
   const base = baseS ? JSON.parse(baseS) : {}; const out = JSON.parse(theirsS); const S = (x) => JSON.stringify(x || []);
-  if (S(base.ops) !== S(mine.ops) || S(base.ops) !== S(out.ops)) return null; // row/column structure changed -> cannot merge cell by cell
+  if (S(base.ops) !== S(mine.ops) || S(base.ops) !== S(out.ops)) { try { return cloudMergeOps(base, mine, out); } catch (e) { console.warn('merge', e); return null; } } // row/column structure changed -> transform and replay
   for (const f of ['diff', 'nf', 'al']) { const b = base[f] || {}, m = mine[f] || {}, o = out[f] = out[f] || {};
     for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) if (JSON.stringify(b[k]) !== JSON.stringify(m[k])) { if (m[k] === undefined) delete o[k]; else o[k] = m[k]; } }
   const bm = new Set(base.man || []), mm = new Set(mine.man || []), om = new Set(out.man || []); for (const k of mm) if (!bm.has(k)) om.add(k); for (const k of bm) if (!mm.has(k)) om.delete(k); out.man = [...om];
   for (const f of ['name', 'ren', 'title', 'mver', 'src', 'tplOps']) if (JSON.stringify(base[f]) !== JSON.stringify(mine[f])) out[f] = mine[f];
+  for (const f of ['cw', 'rh']) { const b = base[f] || {}, m = mine[f] || {}; for (const k of new Set([...Object.keys(b), ...Object.keys(m)])) if (J(b[k]) !== J(m[k])) { out[f] = out[f] || {}; if (m[k] === undefined) delete out[f][k]; else out[f][k] = m[k]; } }
   return out; }
+
+/* ---- merge when both people changed rows/columns: transform my row/col ops over theirs, then replay my cell edits ---- */
+const J = (x) => JSON.stringify(x === undefined ? null : x);
+function monthEff(m) { const E = new Map(baseFor(m.ops || [])); for (const k in (m.diff || {})) { const [v, f] = m.diff[k]; if (v == null && !f) E.delete(k); else E.set(k, [v, f]); } return E; }
+function applyOpPure(m, op) { // = structOp without UI, on a month object
+  const E = monthEff(m), o = opN(op), cur = new Map();
+  for (const [k, [v, f]] of E) { const [si, r, c] = k.split('|').map(Number);
+    if (op.kind === 'merge' && si === op.si && r >= op.r1 && r <= op.r2 && c >= op.c1 && c <= op.c2 && !(r === op.r1 && c === op.c1)) continue;
+    const k2 = mapKey(k, op); if (!k2) continue; cur.set(k2, [v, f && isRC(op) ? XL.adjustFormula(f, MODEL.sheets[si].name, o) : f]); }
+  const ops = [...(m.ops || []), op], B2 = baseFor(ops), nd = {};
+  for (const [k, [v, f]] of cur) { const b = B2.get(k); if (!(b && sameV(b[0], v) && (b[1] || null) === (f || null))) nd[k] = [vout(v), f || null]; }
+  for (const [k] of B2) if (!cur.has(k)) nd[k] = [null, null];
+  const remap = (obj) => { const o2 = {}; for (const k in (obj || {})) { const k2 = mapKey(k, op); if (k2) o2[k2] = obj[k]; } return o2; };
+  m.diff = nd; m.ops = ops; m.man = (m.man || []).map((k) => mapKey(k, op)).filter(Boolean); m.nf = remap(m.nf); m.al = remap(m.al); if (m.cw) m.cw = remap(m.cw); if (m.rh) m.rh = remap(m.rh); return m; }
+function opTransform(thX, myX) {
+  const rel = (op, si, kind) => isRC(op) && op.si === si && op.kind === kind;
+  const T = []; // T[j] = my op j rewritten for the merged sheet (0..n ops)
+  const unwind = (x, si, kind, upto) => { for (let j = upto - 1; j >= 0; j--) { const op = myX[j]; if (!rel(op, si, kind)) continue;
+      if (op.n > 0) { if (x >= op.at + op.n) x -= op.n; else if (x >= op.at) return { ins: j, off: x - op.at }; } else if (x >= op.at) x -= op.n; } return { base: x }; };
+  const fwd = (x, list, bd) => { for (const op of list) { if (x == null) return null; if (bd) { if (op.n > 0) { if (x >= op.at) x += op.n; } else { const d = -op.n; if (x >= op.at + d) x -= d; else if (x > op.at) x = op.at; } } else x = XL.mapIdx(x, op); } return x; };
+  const tl = (from, upto, si, kind) => { const L = []; for (let j = from; j < upto; j++) for (const op of T[j] || []) if (rel(op, si, kind)) L.push(op); return L; };
+  const map = (x, si, kind, upto, bd) => { const u = unwind(x, si, kind, upto); let y;
+    if (u.base != null) { y = fwd(u.base, thX.filter((op) => rel(op, si, kind)), bd); if (y == null) return null; return fwd(y, tl(0, upto, si, kind), bd); }
+    const t = (T[u.ins] || [])[0]; if (!t || !(t.n > 0)) return null; y = t.at + u.off; return fwd(y, tl(u.ins + 1, upto, si, kind), bd); };
+  for (let j = 0; j < myX.length; j++) { const op = myX[j];
+    if (isRC(op) && op.n > 0) { T.push([Object.assign({}, op, { at: map(op.at, op.si, op.kind, j, true) })]); continue; }
+    if (isRC(op)) { const pts = []; for (let x = op.at; x < op.at - op.n; x++) { const y = map(x, op.si, op.kind, j, false); if (y != null) pts.push(y); }
+      pts.sort((a, b) => a - b); const runs = []; for (const y of pts) { const r = runs[runs.length - 1]; if (r && y === r[1] + 1) r[1] = y; else runs.push([y, y]); }
+      T.push(runs.reverse().map(([a, b]) => Object.assign({}, op, { at: a, n: -(b - a + 1) }))); continue; }
+    if (op.kind === 'merge' || op.kind === 'unmerge') { const r1 = map(op.r1, op.si, 'row', j), r2 = map(op.r2, op.si, 'row', j), c1 = map(op.c1, op.si, 'col', j), c2 = map(op.c2, op.si, 'col', j);
+      T.push(r1 == null || r2 == null || c1 == null || c2 == null ? [] : [Object.assign({}, op, { r1, r2, c1, c2 })]); continue; }
+    T.push([op]); }
+  const key = (k) => { const [si, r, c] = k.split('|').map(Number); const r2 = r ? map(r, si, 'row', myX.length) : 0, c2 = c ? map(c, si, 'col', myX.length) : 0; return r2 == null || c2 == null ? null : si + '|' + r2 + '|' + c2; };
+  return { T, key }; }
+function cloudMergeOps(base, mine, out) {
+  const B = base.ops || [], pre = (a) => J((a || []).slice(0, B.length)) === J(B);
+  if (!pre(mine.ops) || !pre(out.ops) || (mine.wb || META.defaultWb) !== WBID || (out.wb || META.defaultWb) !== WBID) return null;
+  const myX = mine.ops.slice(B.length), thX = out.ops.slice(B.length), tr = opTransform(thX, myX);
+  for (const L of tr.T) for (const op of L) applyOpPure(out, op);
+  const bm = JSON.parse(JSON.stringify(base)); for (const op of myX) applyOpPure(bm, op); // base as it would look with only my row/col changes
+  const MB = baseFor(mine.ops || []), OB = baseFor(out.ops || []); out.diff = out.diff || {}; let n = 0;
+  for (const k of new Set([...Object.keys(bm.diff || {}), ...Object.keys(mine.diff || {})])) { const a = (mine.diff || {})[k], b = (bm.diff || {})[k]; if (J(a) === J(b)) continue;
+    const k2 = tr.key(k); if (!k2) continue; const [v, f] = a || MB.get(k) || [null, null]; const ob = OB.get(k2); n++;
+    if ((ob && sameV(ob[0], v) && (ob[1] || null) === (f || null)) || (!ob && v == null && !f)) delete out.diff[k2]; else out.diff[k2] = [vout(v), f || null]; }
+  for (const fl of ['nf', 'al', 'cw', 'rh']) { const a = mine[fl] || {}, b = bm[fl] || {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (J(a[k]) !== J(b[k])) { const k2 = tr.key(k); if (!k2) continue; out[fl] = out[fl] || {}; if (a[k] === undefined) delete out[fl][k2]; else out[fl][k2] = a[k]; } }
+  const bs = new Set(bm.man || []), ms = new Set(mine.man || []), os = new Set(out.man || []);
+  for (const k of ms) if (!bs.has(k)) { const k2 = tr.key(k); if (k2) os.add(k2); } for (const k of bs) if (!ms.has(k)) { const k2 = tr.key(k); if (k2) os.delete(k2); } out.man = [...os];
+  for (const f of ['name', 'ren', 'title', 'mver', 'src', 'tplOps']) if (J(base[f]) !== J(mine[f])) out[f] = mine[f];
+  out.mergedCells = n; return out; }
 
 function fixLeaveRow() { // Dec: user had inserted his own '휴가' row (sheet 일자별, row 28) before the base got one -> merge them
   if (M.fixLeave || WBID !== '2026-12') return; const si = MODEL.sheets.findIndex((s) => s.name.trim() === '일자별 상세 계획'); if (si < 0) return;
@@ -2736,15 +2787,15 @@ async function cloudPush() {
         take.push({ k: c.k, v: c.v, rev: c.rev, deleted: 0 }); if (M && M.id === c.k.slice(2)) reload = true; }
       else if (c.k === 'meta' && !c.deleted) { const sm = JSON.parse(c.v); const ord = sm.order || []; for (const m of STATE.months) if (!ord.includes(m.id)) ord.push(m.id); STATE.removedWb = [...new Set([...(sm.removedWb || []), ...(STATE.removedWb || [])])]; const pos = (id) => ord.indexOf(id); STATE.months.sort((a, b) => pos(a.id) - pos(b.id)); CLOUD.sent.meta = c.v; } }
     if (take.length) { cloudApply(take, true); toast('Có người vừa cập nhật tháng này – đã tải bản mới (bản của bạn được lưu trong Lịch sử phiên bản)', '다른 사용자가 수정함 – 최신본 반영 (내 버전은 기록에 저장)', 6000); }
-    if (merged && !take.length) toast('Đã gộp thay đổi của bạn với cập nhật của người khác', '다른 사용자 수정과 병합됨');
-    await idb.set('state', STATE); if (reload) cloudReload(); fillMonths(); cloudUI(CLOUD.needKey ? 'key' : 'ok');
+    if (merged && !take.length) toast('Đã tự động gộp: dữ liệu của bạn + cập nhật của người khác', '내 수정과 다른 사용자 수정을 자동 병합했습니다');
+    await idb.set('state', STATE); cloudSave(); if (reload) cloudReload(); fillMonths(); cloudUI(CLOUD.needKey ? 'key' : 'ok');
   } catch (e) { cloudUI('off'); again = true; }
   finally { CLOUD.busy = false; } if (again) cloudSoon(again === true ? 8000 : 1500);
 }
 async function cloudPoll() {
   if (!CLOUD.on || CLOUD.busy || ED || modalOpen() || document.hidden) return;
   try { const r = await fetch(`${API_STATE}?doc=${encodeURIComponent(DOC_ID)}&since=${Math.max(0, CLOUD.rev - 30)}`, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); const d = await r.json();
-    if (d.rows && d.rows.length) { for (const x of d.rows) CLOUD.rev = Math.max(CLOUD.rev, x.rev); const cur = cloudApply(d.rows); await idb.set('state', STATE); fillMonths(); if (cur) { cloudReload(); toast('Đã nhận cập nhật mới từ người khác', '다른 사용자의 수정 반영됨'); } }
+    if (d.rows && d.rows.length) { for (const x of d.rows) CLOUD.rev = Math.max(CLOUD.rev, x.rev); const cur = cloudApply(d.rows); await idb.set('state', STATE); cloudSave(); fillMonths(); if (cur) { cloudReload(); toast('Đã nhận cập nhật mới từ người khác', '다른 사용자의 수정 반영됨'); } }
     if (CLOUD.st === 'off') cloudUI(CLOUD.needKey ? 'key' : 'ok'); } catch (e) { cloudUI('off'); }
 }
 async function cloudInit() {
@@ -2755,12 +2806,17 @@ async function cloudInit() {
   if (live.length) { // cloud is the shared truth; keep this browser's own edits as versions so nothing is lost
     const srv = new Map(live.filter((x) => x.k.startsWith('m:')).map((x) => [x.k.slice(2), x.v])); if (M) M.man = [...MAN];
     const mineV = []; for (const m of STATE.months) { const s = srv.get(m.id); const js = JSON.stringify(m); if (Object.keys(m.diff || {}).length && (!s || s !== js) && !(STATE.versions || []).some((v) => v.monthId === m.id && JSON.stringify(v.diff) === JSON.stringify(m.diff))) mineV.push({ id: uid(), time: Date.now(), monthId: m.id, monthName: m.name, note: 'Bản trên máy này trước khi đồng bộ cloud / 클라우드 동기화 전 로컬 버전', diff: JSON.parse(JSON.stringify(m.diff)), man: m.man || [], mver: m.mver, ops: JSON.parse(JSON.stringify(m.ops || [])), nf: Object.assign({}, m.nf || {}), al: JSON.parse(JSON.stringify(m.al || {})), wb: m.wb }); }
+    let saved = null; try { saved = await idb.get('cloudbase'); } catch (e) {} const sb = saved && saved.doc === DOC_ID ? saved.sent || {} : {}; const locS = cloudLocal(); const pend = [];
+    for (const m of STATE.months) { const k = 'm:' + m.id, s = srv.get(m.id); if (!s || !sb[k] || locS[k] === sb[k] || locS[k] === s) continue; // this browser has edits the cloud never got
+      try { const mg = cloudMerge(sb[k], JSON.parse(locS[k]), s); if (mg) { pend.push(mg); const i = mineV.findIndex((v) => v.monthId === m.id); if (i >= 0) mineV.splice(i, 1); } } catch (e) {} }
     STATE.months = []; STATE.versions = []; CLOUD.sent = {}; cloudApply(d.rows, true);
+    for (const mg of pend) { const i = STATE.months.findIndex((m) => m.id === mg.id); if (i >= 0) STATE.months[i] = mg; }
+    if (pend.length) setTimeout(() => toast('Đã gộp các thay đổi chưa kịp lưu trên máy này vào dữ liệu chung', '이 PC의 미저장 수정을 공유 데이터에 병합했습니다', 5000), 1500);
     for (const w of META.wbs) { const mid = w.id === META.defaultWb ? 'm0' : 'wb-' + w.id; if ((STATE.removedWb || []).includes(mid)) continue; if (!STATE.months.some((m) => m.id === mid || (m.wb === w.id && m.name === w.id))) STATE.months.push({ id: mid, name: w.id, wb: w.id, diff: {}, man: [], ops: [], nf: {} }); }
     STATE.versions.push(...mineV); await idb.set('state', STATE); cloudReload();
     if (mineV.length) toast(`Đã kết nối dữ liệu chung. ${mineV.length} bản sửa riêng trên máy này được lưu vào “Lịch sử phiên bản”.`, `공유 데이터 연결됨 · 로컬 수정 ${mineV.length}건은 버전 기록에 저장`, 6000);
   }
-  cloudUI(CLOUD.needKey ? 'key' : 'ok'); cloudSoon(300); setInterval(cloudPoll, 15000); addEventListener('focus', cloudPoll); document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudPoll(); });
+  cloudUI(CLOUD.needKey ? 'key' : 'ok'); cloudSave(); cloudSoon(300); setInterval(cloudPoll, 5000); addEventListener('focus', cloudPoll); document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudPoll(); });
   addEventListener('pagehide', () => { if (!CLOUD.on || CLOUD.needKey) return; const loc = cloudLocal(); const puts = []; for (const k in loc) if (CLOUD.sent[k] !== loc[k] && loc[k].length < 1900000) puts.push({ k, v: loc[k], base: CLOUD.revs[k] || 0 });
     if (puts.length && navigator.sendBeacon) navigator.sendBeacon(API_STATE, new Blob([JSON.stringify({ doc: DOC_ID, puts, dels: [], key: CLOUD.key })], { type: 'application/json' })); });
   const el = $('#cloud'); if (el) el.onclick = async () => { if (CLOUD.st === 'key' || CLOUD.needKey) { const r = await ask(t2('Nhập mã sửa', '수정 코드 입력'), `<div style="display:grid;gap:10px"><div>${t2('Dữ liệu chung được bảo vệ. Nhập mã sửa do quản trị cung cấp để lưu thay đổi của bạn lên cloud.', '공유 데이터를 수정하려면 관리자에게 받은 코드를 입력하세요.')}</div><input type="text" id="ekey" autocomplete="off" style="height:32px;padding:0 10px;border:1px solid #C9D2DE;border-radius:6px"></div>`, [{ k: 'ok', p: 1 }, { k: 'cancel' }], () => $('#ekey').value.trim());
