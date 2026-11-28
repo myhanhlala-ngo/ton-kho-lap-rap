@@ -293,6 +293,7 @@ body.fold .twrap{max-height:calc(100vh - 205px)}
 #lyTbl td{vertical-align:middle}
 #lyTbl tr.hid td{opacity:.55}
 #lyTbl tr.cus td{background:#F0FDF4}
+#wcTbl .wcf{width:100%;height:30px;border:1px solid #CBD5E1;border-radius:6px;padding:0 8px;font-family:inherit;font-size:12px}
 .symode{padding:10px 12px;border-radius:8px;font-weight:700;font-size:13px;margin-bottom:10px;border:1.5px solid}
 .symode.cf{background:#ECFDF5;color:#065F46;border-color:#6EE7B7}.symode.gas{background:#EFF6FF;color:#1E3A8A;border-color:#93C5FD}
 .symode.none{background:#FFFBEB;color:#92400E;border-color:#FCD34D}.symode.nodb{background:#FEF2F2;color:#991B1B;border-color:#FCA5A5}
@@ -670,6 +671,7 @@ const D = {
  map_hint:['Cột được ghép theo NỘI DUNG tiêu đề (Việt / Hàn / Anh, có dấu hay không dấu, kể cả tiêu đề nhóm gộp ô) – không phụ thuộc vị trí cột/dòng. Cột Tổng/Chênh lệch luôn được tính lại.','머리글 내용(베트남어/한국어/영어, 병합된 그룹 머리글 포함)으로 열을 매핑하며 열·행 위치와 무관합니다. 합계/차이는 항상 재계산됩니다.','Columns are matched by header MEANING (VN / KR / EN, with or without accents, merged group headers included) – independent of column/row position. Totals and variance are always recalculated.'],
  map_field:['Hạng mục trong hệ thống','시스템 항목','System field'], map_col:['Cột nhận diện trong file (cột · tiêu đề)','파일에서 인식된 열 (열 · 머리글)','Detected column in file (column · header)'],
  map_none:['không tìm thấy – giữ nguyên dữ liệu hiện tại','찾지 못함 – 기존 값 유지','not found – current values kept'],
+ wc_force:['Luôn nhận nếu tên hàng chứa','품명 포함 시 항상 이 창고','Always here if name contains'], wc_force_sub:['bỏ qua 품목계정 · cách nhau dấu phẩy','품목계정 무시 · 쉼표 구분','ignores 품목계정 · comma separated'], wc_moved:['Đã chuyển {n} mã sang đúng kho.','{n}개 품목을 해당 창고로 이동했습니다.','Moved {n} codes to their warehouse.'],
  wc_save:['Lưu quy tắc','규칙 저장','Save rules'], wc_btn:['Phân loại kho','창고 분류','Warehouse rules'], wc_title:['🏷 Phân loại mã theo kho (품목계정)','🏷 창고별 품목계정 분류','🏷 Item account rules per warehouse'],
  wc_hint:['Khi upload file ERP có cột <b>품목계정 / phân loại</b>, mỗi kho chỉ nhận những mã thuộc phân loại được tích bên dưới. Mã thuộc kho khác bị bỏ qua (không cập nhật, không thêm mới) và có thể dọn khỏi kho. Phím & linh kiện nhỏ được nhận diện theo <b>từ khóa trong tên hàng</b>.','<b>품목계정</b> 열이 있는 ERP 파일 업로드 시 각 창고는 아래에 체크된 분류의 품목만 받습니다. 다른 창고 품목은 제외되며 정리할 수 있습니다. 키·소형 부품은 <b>품명 키워드</b>로 판별합니다.','When an ERP file with an <b>item account (품목계정)</b> column is uploaded, each warehouse only accepts the ticked categories. Codes of other warehouses are skipped and can be cleaned out. Keys & small parts are detected by <b>keywords in the item name</b>.'],
  wc_kw:['Từ khóa nhận diện “phím & linh kiện nhỏ” trong tên hàng (cách nhau bằng dấu phẩy)','“키·소형 부품” 품명 키워드 (쉼표로 구분)','Keywords for “keys & small parts” in item name (comma separated)'],
@@ -1740,16 +1742,26 @@ $('#bDelDay').onclick=()=>{
 };
 let WCD=null;
 function wcDraw(){
-  $('#wcTbl').innerHTML=`<table><thead><tr><th>${tri('Kho','창고','Warehouse')}</th>${CATS.map(c=>`<th>${esc(CAT_LB[c][0])}<br><small style="opacity:.75">${esc(CAT_LB[c][1])}</small></th>`).join('')}</tr></thead><tbody>`+
-    SKS.map(sk=>`<tr><td><b>${esc(shName(sk))}</b></td>${CATS.map(c=>`<td><input type="checkbox" data-sk="${sk}" data-c="${c}" ${(WCD[sk]||[]).includes(c)?'checked':''}></td>`).join('')}</tr>`).join('')+'</tbody></table>';
+  $('#wcTbl').innerHTML=`<table><thead><tr><th>${tri('Kho','창고','Warehouse')}</th>${CATS.map(c=>`<th>${esc(CAT_LB[c][0])}<br><small style="opacity:.75">${esc(CAT_LB[c][1])}</small></th>`).join('')}<th style="min-width:230px">${t('wc_force')}<br><small style="opacity:.75">${t('wc_force_sub')}</small></th></tr></thead><tbody>`+
+    SKS.map(sk=>`<tr><td><b>${esc(shName(sk))}</b></td>${CATS.map(c=>`<td><input type="checkbox" data-sk="${sk}" data-c="${c}" ${(WCD[sk]||[]).includes(c)?'checked':''}></td>`).join('')}<td><input type="text" class="wcf" data-fsk="${sk}" value="${esc((WCD.force||{})[sk]||'')}" placeholder="VD: ASSY CASE METAL-FRONT"></td></tr>`).join('')+'</tbody></table>';
+  $$('#wcTbl [data-fsk]').forEach(i=>i.oninput=()=>{ WCD.force=WCD.force||{}; WCD.force[i.dataset.fsk]=i.value; });
   $('#wcKw').value=WCD.kw; $('#wcUnk').value=WCD.unk||'allow';
-  $$('#wcTbl input').forEach(i=>i.onchange=()=>{ const a=new Set(WCD[i.dataset.sk]||[]); i.checked?a.add(i.dataset.c):a.delete(i.dataset.c); WCD[i.dataset.sk]=CATS.filter(c=>a.has(c)); });
+  $$('#wcTbl input[type=checkbox]').forEach(i=>i.onchange=()=>{ const a=new Set(WCD[i.dataset.sk]||[]); i.checked?a.add(i.dataset.c):a.delete(i.dataset.c); WCD[i.dataset.sk]=CATS.filter(c=>a.has(c)); });
 }
 $('#bWc').onclick=()=>{ WCD=JSON.parse(JSON.stringify(whc())); wcDraw(); $('#mWc').classList.add('on'); };
 $('#wcClose').onclick=$('#wcCancel').onclick=()=>$('#mWc').classList.remove('on');
 $('#wcReset').onclick=()=>{ WCD=JSON.parse(JSON.stringify(WHC_DEF)); wcDraw(); };
-$('#wcSave').onclick=()=>{ WCD.kw=$('#wcKw').value; WCD.unk=$('#wcUnk').value; S.whcat=WCD; addLog('mat','—',t('wc_title'),'',SKS.map(k=>k+':'+(WCD[k]||[]).join('+')).join(' | '),'l_wcs',{});
-  $('#mWc').classList.remove('on'); save(); toast(t('wc_saved'),'ok'); };
+$('#wcSave').onclick=()=>{ WCD.kw=$('#wcKw').value; const mv=wcMoveForced(WCD); WCD.unk=$('#wcUnk').value; S.whcat=WCD; addLog('mat','—',t('wc_title'),'',SKS.map(k=>k+':'+(WCD[k]||[]).join('+')).join(' | '),'l_wcs',{});
+  $('#mWc').classList.remove('on'); save(); renderAll(); toast(t('wc_saved')+(mv?' '+t('wc_moved',{n:mv}):''),'ok'); };
+/* apply the "always" rules to rows already on screen: move matching codes into their warehouse (columns differ per warehouse, so numbers are re-entered / re-uploaded there) */
+function wcMoveForced(rule){
+  const old=S.whcat; S.whcat=rule; let n=0;
+  SKS.forEach(from=>{ const keep=[]; S[from].forEach(r=>{ const to=forcedWh(r.name);
+      if(to&&to!==from){ n++; const tgt=S[to], ix=tgt.findIndex(x=>String(x.code).toUpperCase()===String(r.code).toUpperCase());
+        if(ix<0){ const o={id:uid()}; ['code','name','unit','loc','color','model'].forEach(k=>{ if(r[k]!=null) o[k]=r[k]; }); if(!o.unit) o.unit='EA'; tgt.push(o); } }
+      else keep.push(r); }); S[from]=keep; });
+  S.whcat=old; return n;
+}
 function renderAll(){
   applyLayouts(); renderDays(); renderSubTabs(); Object.keys(FXC).forEach(k=>delete FXC[k]);
   counts(); renderUpTarget(); renderFxBar();
@@ -2113,8 +2125,14 @@ const xlCol = c => { let s=''; c++; while(c>0){ const m=(c-1)%26; s=String.fromC
 const CATS=['prod','semi','semis','sub','raw'];
 const CAT_LB={prod:['Thành phẩm','제품','Product'], semi:['Bán thành phẩm (thường)','반제품','Semi assembly'], semis:['Bán TP – phím & linh kiện nhỏ','반제품 (키·소형 부품)','Semi – keys & small parts'],
   sub:['Vật tư phụ','부자재','Sub material'], raw:['Nguyên vật liệu','원자재','Raw material']};
-const WHC_DEF={mat:['sub','semis'], tray:['raw'], inp:['semi'], out:['prod'], kw:'KEY, BUTTON, PHIM, PHÍM', unk:'allow'};
-function whc(){ return Object.assign({},WHC_DEF,S.whcat||{}); }
+const WHC_DEF={mat:['sub','semis'], tray:['raw'], inp:['semi'], out:['prod'], kw:'KEY, BUTTON, PHIM, PHÍM', unk:'allow', force:{inp:'ASSY CASE METAL-FRONT'}};
+function whc(){ const r=Object.assign({},WHC_DEF,S.whcat||{}); r.force=Object.assign({},WHC_DEF.force,(S.whcat||{}).force||{}); return r; }
+/* "always this warehouse" rules: a product name containing one of the phrases goes to that warehouse, whatever its 품목계정 */
+const flat=x=>' '+nz(x).replace(/[^a-z0-9\u3131-\ud79d]+/g,' ').trim()+' ';
+function forcedWh(name){ if(!name) return null; const nm=flat(name), f=whc().force||{};
+  for(const sk of SKS){ const ph=String(f[sk]||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean);
+    if(ph.some(x=>nm.includes(flat(x)))) return sk; }
+  return null; }
 function smallPart(name){ const kws=whc().kw.split(/[,;\n]/).map(x=>nz(x)).filter(Boolean); const nm=' '+nz(name)+' ';
   return kws.some(k=>new RegExp('(^|[^a-z0-9])'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z0-9]|$)').test(nm)); }
 function classify(acc, name){
@@ -2129,11 +2147,12 @@ function classify(acc, name){
 function whFilter(sk, rows){
   const rule=whc(), ok=new Set(rule[sk]||[]), nameOf=r=>r.name||(DS(sk).find(x=>String(x.code).toUpperCase()===r.code.toUpperCase())||{}).name||'';
   const keep=[], drop=[];
-  rows.forEach(r=>{ if(r.acc===undefined){ keep.push(r); return; } const c=classify(r.acc,nameOf(r)); r.cat=c;
+  rows.forEach(r=>{ const fw=forcedWh(nameOf(r)); if(fw){ (fw===sk?keep:drop).push(r); return; }
+    if(r.acc===undefined){ keep.push(r); return; } const c=classify(r.acc,nameOf(r)); r.cat=c;
     if(c? ok.has(c) : rule.unk!=='skip') keep.push(r); else drop.push(r); });
   const dropKeys=new Set(drop.map(r=>r.code.toUpperCase()));
   const clean=DS(sk).filter(r=>dropKeys.has(String(r.code).toUpperCase()));
-  return {keep, drop, clean, has:rows.some(r=>r.acc!==undefined)};
+  return {keep, drop, clean, has:rows.some(r=>r.acc!==undefined)||drop.length>0};
 }
 function showMapModal(fname, A, M, rows){
   const sk=M.sk, SH=SHEETS[sk];
