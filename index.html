@@ -1810,7 +1810,11 @@ function loadMonth(id, keepSync) {
       t2 = siSheet('Tồn RMA'); const ch = []; for (const x of MODEL.rmaSeed.rows) for (const r0 of (t2.rows.get(x.code.toUpperCase()) || [])) { if (t2.T.ok) ch.push({ si: t2.si, r: r0, c: t2.T.ok, v: x.ok }); if (t2.T.ng) ch.push({ si: t2.si, r: r0, c: t2.T.ng, v: x.ng }); }
       if (ch.length) applyChanges(ch, false); }
     M.rmaSeed = MODEL.rmaSeed.id; UNDO = []; REDO = []; }
-  if (MODEL.seedInp && M.seedInp === MODEL.seedInp.id && M.wb === WBID && !loadMonth._healed) { // INPUT OK lost its own table (e.g. overwritten by an old-layout Excel) → put the finished table back
+  if (M.wb === WBID && M.healUndo !== 'hu-1') { M.healUndo = 'hu-1'; // put back the table that the old automatic “Input OK repair” replaced this morning
+    const v = (STATE.versions || []).filter((x) => x.monthId === M.id && /^Trước khi khôi phục bảng Input OK/.test(x.note || '') && x.time > 1796000000000).sort((a, b) => b.time - a.time)[0];
+    if (v) { snapshot('Trước khi lấy lại bảng đã chỉnh / 수정본 복구 전'); M.diff = JSON.parse(JSON.stringify(v.diff)); M.man = v.man || []; M.ops = JSON.parse(JSON.stringify(v.ops || [])); M.nf = Object.assign({}, v.nf || {}); M.al = JSON.parse(JSON.stringify(v.al || {}));
+      persistSoon(); setTimeout(() => toast('Đã lấy lại bảng đã chỉnh sửa trước khi bị ghi đè (' + fmtTime(v.time) + ')', '덮어쓰기 전 수정본을 복구했습니다', 7000), 1500); loadMonth(M.id, keepSync); return; } }
+  if (false && MODEL.seedInp && M.seedInp === MODEL.seedInp.id && M.wb === WBID && !loadMonth._healed) { // INPUT OK lost its own table (e.g. overwritten by an old-layout Excel) → put the finished table back
     const si = MODEL.sheets.findIndex((x) => x.name.trim() === 'Tồn INPUT OK'); const g = G[si]; let ok = false;
     if (g) { const f0 = firstDataRow(si) || 6; for (let r = 1; r < f0 && !ok; r++) for (const c of g.C) if (/^CODE CASE$/i.test(String(getC(si, r, c).v || '').trim())) { ok = true; break; } }
     if (g && !ok) { loadMonth._healed = true; snapshot('Trước khi khôi phục bảng Input OK / INPUT OK 표 복구 전'); M.seedInp = null; M.dropStt = null; M.moveVt = null; loadMonth(M.id, keepSync);
@@ -2683,7 +2687,7 @@ function useWB(id) {
 /* ================= cloud sync: Cloudflare Pages Functions + D1 (/api/state) ================= */
 const CLOUD = { on: false, rev: 0, revs: {}, sent: {}, busy: false, t: null, key: localStorage.getItem('assy_edit_key') || '', st: '', needKey: false };
 const API_STATE = 'api/state';
-const APPV = 202611301035; // build of this page – a tab with an older build must not overwrite newer data
+const APPV = 202611301045; // build of this page – a tab with an older build must not overwrite newer data
 function cloudLocal() { if (M) M.man = [...MAN]; for (const m of STATE.months) m.appv = Math.max(m.appv || 0, APPV); const o = { meta: JSON.stringify({ order: STATE.months.map((m) => m.id), removedWb: STATE.removedWb || [] }) };
   for (const m of STATE.months) o['m:' + m.id] = JSON.stringify(m, (k, v) => k === '_renum' ? undefined : v);
   for (const v of (STATE.versions || [])) o['v:' + v.id] = JSON.stringify(v); return o; }
