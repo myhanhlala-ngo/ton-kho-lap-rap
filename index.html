@@ -2680,7 +2680,7 @@ function useWB(id) {
 /* ================= cloud sync: Cloudflare Pages Functions + D1 (/api/state) ================= */
 const CLOUD = { on: false, rev: 0, revs: {}, sent: {}, busy: false, t: null, key: localStorage.getItem('assy_edit_key') || '', st: '', needKey: false };
 const API_STATE = 'api/state';
-const APPV = 202611300830; // build of this page – a tab with an older build must not overwrite newer data
+const APPV = 202611300945; // build of this page – a tab with an older build must not overwrite newer data
 function cloudLocal() { if (M) M.man = [...MAN]; for (const m of STATE.months) m.appv = Math.max(m.appv || 0, APPV); const o = { meta: JSON.stringify({ order: STATE.months.map((m) => m.id), removedWb: STATE.removedWb || [] }) };
   for (const m of STATE.months) o['m:' + m.id] = JSON.stringify(m, (k, v) => k === '_renum' ? undefined : v);
   for (const v of (STATE.versions || [])) o['v:' + v.id] = JSON.stringify(v); return o; }
@@ -2868,7 +2868,7 @@ function dRows(w, sub) {
     const st = erpBlank && !filled ? 'none' : Math.abs(diff) < 1e-9 ? 'ok' : diff > 0 ? 'over' : 'short';
     let model = String(getC(si, r, mdc).v ?? '').trim().replace(/;+$/, ''); if (!model) model = pModel; pModel = model; const nm9 = String(getC(si, r, nc).v ?? '');
     let item = rawItem ? nm9.trim().toUpperCase() : dItem(nm9); if (!item) item = pItem; pItem = item;
-    out.push({ si, r, no, code: String(code), name: nm9, item: item || '—', model: model || '—', erp, act: st === 'none' ? 0 : act, pend: st === 'none' ? 0 : pend, diff: st === 'none' ? 0 : diff, st });
+    out.push({ si, r, no, code: String(code), name: nm9, raw: rawItem, item: item || '—', model: model || '—', erp, act: st === 'none' ? 0 : act, pend: st === 'none' ? 0 : pend, diff: st === 'none' ? 0 : diff, st });
   }
   return out;
 }
@@ -2913,6 +2913,7 @@ function dDonut(s) {
 const DITEM = [[/\bREAR\b/, 'REAR'], [/\bFRONT\b/, 'FRONT'], [/CAM/, 'CAM'], [/SPK|SPEAKER/, 'SPK'], [/\bANT\b/, 'ANT'], [/\bMIC\b/, 'MIC'], [/USB/, 'USB'], [/\bKEY\b|VOLUME|POWER/, 'KEY'], [/LABEL|QR/, 'LABEL'], [/WINDOW|TOF|LED/, 'WINDOW'],
   [/VINYL/, 'VINYL'], [/BOX|TRAY/, 'BOX/TRAY'], [/MID/, 'MID'], [/BRK|BRACKET/, 'BRK'], [/PCB|FPCB/, 'PCB'], [/SPONGE/, 'SPONGE'], [/TAPE/, 'TAPE']];
 function dItem(name) { const s9 = String(name || '').toUpperCase(); const t9 = s9.includes(';') ? s9.slice(s9.indexOf(';') + 1) : s9; if (!t9.trim()) return ''; for (const [re, k] of DITEM) if (re.test(t9)) return k; return 'KHÁC'; }
+const DM_ALIAS = { 'A57 CAM DECO': 'A576 CAM DECO' }; // chart label for a model group shown without item detail
 function dModel(rows) {
   const m = new Map(); for (const x of rows) { const o = m.get(x.model) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; o.erp += x.erp; o.act += x.act; o.diff += x.diff; o.n++; if (x.st === 'over' || x.st === 'short') o.bad++; m.set(x.model, o); }
   const list = [...m].sort((a, b) => a[0].localeCompare(b[0])); const mx = Math.max(1, ...list.map(([, o]) => Math.max(o.erp, o.act)));
@@ -2922,10 +2923,12 @@ function dModel(rows) {
     <span class="dmv ${o.diff < 0 ? 'neg' : o.diff > 0 ? 'pos' : ''}">${dsn(o.diff)}</span></div>`;
   return list.map(([k, o]) => { const it = new Map(); for (const x of rows) if (x.model === k) { const q = it.get(x.item) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; q.erp += x.erp; q.act += x.act; q.diff += x.diff; q.n++; if (x.st === 'over' || x.st === 'short') q.bad++; it.set(x.item, q); }
     const items = [...it].sort((a, b) => a[0].localeCompare(b[0])); // each model, then its items (FRONT / REAR / CAM …)
+    const one = rows[0] && rows[0].raw && items.length === 1 && items[0][0] !== '—' && !k.toUpperCase().includes(items[0][0]); // a model with one item: one line "A576 FRONT"
+    if (DM_ALIAS[k] || one) { const lab = DM_ALIAS[k] || k + ' ' + items[0][0]; return `<div class="dmg">` + line(' dmm', k, esc(lab), o, lab) + `</div>`; } // group shown as one line, no item rows
     return `<div class="dmg">` + line(' dmm', k, esc(k), o, k) + (items.length > 1 || (items[0] && items[0][0] !== '—') ? items.map(([ik, q]) => line(' dmi', k, `<em>${esc(ik)}</em><small>${q.n}</small>`, q, k + ' › ' + ik, ik)).join('') : '') + `</div>`; }).join('');
 }
 function dTop(rows) {
-  const t = rows.filter((x) => x.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 10); if (!t.length) return `<div class="dempty">${dl('Không có mã chênh lệch', '차이 품목 없음')}</div>`;
+  const t = rows.filter((x) => x.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 5); if (!t.length) return `<div class="dempty">${dl('Không có mã chênh lệch', '차이 품목 없음')}</div>`;
   const mx = Math.max(...t.map((x) => Math.abs(x.diff)));
   return t.map((x) => `<div class="dtr" data-si="${x.si}" data-r="${x.r}" data-tip="${esc(x.code)}|${esc(x.name)}<br>ERP ${dn(x.erp)} · Thực tế ${dn(x.act)} · Lệch ${dsn(x.diff)}${x.wh ? '<br>' + esc(x.model) : ''}">
     <span class="dtl">${esc(x.code)}</span><span class="dtk"><i style="width:${Math.abs(x.diff) / mx * 100}%;background:${x.diff < 0 ? '#DC2626' : '#E8890C'}"></i></span><span class="dtv ${x.diff < 0 ? 'neg' : 'pos'}">${dsn(x.diff)}</span></div>`).join('');
@@ -2958,7 +2961,7 @@ function dRender() {
   d.innerHTML = whTabs + `<div class="dband${HXc.tong1 && HXc.pend.length ? ' d7' : ''}">${cards}</div>
   <div class="dpan"><section><h4>${p1t}<span class="dleg"><i class="e"></i>ERP <i class="a"></i>${lt('Thực tế', '실물')}</span></h4><div class="dsc">${dModel(rows)}</div></section>
   <section><h4>${dl('Trạng thái đối chiếu', '대사 결과')}</h4>${dDonut(s)}</section>
-  <section><h4>${dl('Top 10 mã chênh lệch', '차이 상위 10 품목')}<span class="dh">${dl('bấm để tới dòng', '클릭 → 행 이동')}</span></h4><div class="dsc">${dTop(rows)}</div></section></div>` +
+  <section><h4>${dl('Top 5 mã chênh lệch', '차이 상위 5 품목')}<span class="dh">${dl('bấm để tới dòng', '클릭 → 행 이동')}</span></h4><div class="dsc">${dTop(rows)}</div></section></div>` +
   (ctx.overview ? '' : dToolbar(rows));
   dFilter(ctx);
 }
