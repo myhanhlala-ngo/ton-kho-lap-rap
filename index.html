@@ -1815,10 +1815,10 @@ function loadMonth(id, keepSync) {
     if (g) { const f0 = firstDataRow(si) || 6; for (let r = 1; r < f0 && !ok; r++) for (const c of g.C) if (/^CODE CASE$/i.test(String(getC(si, r, c).v || '').trim())) { ok = true; break; } }
     if (g && !ok) { loadMonth._healed = true; snapshot('Trước khi khôi phục bảng Input OK / INPUT OK 표 복구 전'); M.seedInp = null; M.dropStt = null; M.moveVt = null; loadMonth(M.id, keepSync);
       setTimeout(() => toast('Đã khôi phục bảng Tồn INPUT OK (bản lỗi được lưu trong Lịch sử phiên bản)', 'INPUT OK 표 복구 완료 (이전 상태는 버전 기록에 저장)', 6000), 600); return; } }
-  if (M.diffF !== 'df-2' && M.wb === WBID) { let n9 = 0; try { n9 = diffFormula('Tồn Vật tư'); } catch (e) { console.warn('diffF', e); } if (n9) M.diffF = 'df-2'; UNDO = []; REDO = []; }
-  if (M.inpAct !== INP_ACT.id && M.wb === WBID) { try { applyInpSeed(INP_ACT.rows); } catch (e) { console.warn('inpAct', e); } M.inpAct = INP_ACT.id; UNDO = []; REDO = []; }
-  if (M.inpLay !== 'il-1' && M.wb === WBID) { try { relayInput(); } catch (e) { console.warn('relay', e); } M.inpLay = 'il-1'; UNDO = []; REDO = []; }
-  if (M.vtAct !== VT_ACT.id && M.wb === WBID) { try { applyActSeed(VT_ACT.rows); } catch (e) { console.warn('vtAct', e); } M.vtAct = VT_ACT.id; UNDO = []; REDO = []; }
+  if (M.wb === WBID) { let n9 = 0; try { n9 = diffFormula('Tồn Vật tư'); } catch (e) { console.warn('diffF', e); } if (n9) M.diffF = 'df-3'; UNDO = []; REDO = []; }
+  if (M.wb === WBID && (M.inpAct !== INP_ACT.id || actEmpty('Tồn INPUT OK', /단품 창고|ton tai kho|단품 공정|ton line/))) { try { applyInpSeed(INP_ACT.rows); } catch (e) { console.warn('inpAct', e); } M.inpAct = INP_ACT.id; UNDO = []; REDO = []; }
+  if (M.wb === WBID) { try { relayInput(); } catch (e) { console.warn('relay', e); } M.inpLay = 'il-1'; UNDO = []; REDO = []; }
+  if (M.wb === WBID && (M.vtAct !== VT_ACT.id || actEmpty('Tồn Vật tư', /단품 창고|linh kien roi|단품 공정|ton line/))) { try { applyActSeed(VT_ACT.rows); } catch (e) { console.warn('vtAct', e); } M.vtAct = VT_ACT.id; UNDO = []; REDO = []; }
   if (MODEL.outSeed && M.outSeed !== MODEL.outSeed.id && M.wb === WBID) { try { applyOutMaster(MODEL.outSeed.rows); } catch (e) { console.warn('outSeed', e); } M.outSeed = MODEL.outSeed.id; UNDO = []; REDO = []; }
   if (M.wb === WBID) { let ch = false; for (const nm of ['Tồn OUT', 'Tồn RMA']) try { if (ensureOutStructure(nm)) ch = true; } catch (e) { console.warn('outFix', e); } if (ch) { UNDO = []; REDO = []; } }
   if (M.stF !== 'stf-1' && M.wb === WBID) { try { statusFormulas('Tồn OUT'); statusFormulas('Tồn RMA'); } catch (e) { console.warn('stF', e); } M.stF = 'stf-1'; UNDO = []; REDO = []; }
@@ -2680,7 +2680,7 @@ function useWB(id) {
 /* ================= cloud sync: Cloudflare Pages Functions + D1 (/api/state) ================= */
 const CLOUD = { on: false, rev: 0, revs: {}, sent: {}, busy: false, t: null, key: localStorage.getItem('assy_edit_key') || '', st: '', needKey: false };
 const API_STATE = 'api/state';
-const APPV = 202611281600; // build of this page – a tab with an older build must not overwrite newer data
+const APPV = 202611300830; // build of this page – a tab with an older build must not overwrite newer data
 function cloudLocal() { if (M) M.man = [...MAN]; for (const m of STATE.months) m.appv = Math.max(m.appv || 0, APPV); const o = { meta: JSON.stringify({ order: STATE.months.map((m) => m.id), removedWb: STATE.removedWb || [] }) };
   for (const m of STATE.months) o['m:' + m.id] = JSON.stringify(m, (k, v) => k === '_renum' ? undefined : v);
   for (const v of (STATE.versions || [])) o['v:' + v.id] = JSON.stringify(v); return o; }
@@ -2878,7 +2878,7 @@ function diffFormula(nm) { const t = siSheet(nm); if (!t) return 0; const X = dH
   const dc = +Object.keys(H).find((c) => /^(차이|chenh lech)(\s|$)|thuc te\s*[-−]\s*erp|실사\s*[-−]\s*erp/.test(H[c].leaf || '') && !/dksx|생산등록/.test(H[c].all));
   const E = [t.T.ok, t.T.ng].filter(Boolean); if (!dc || !E.length) return 0;
   const P = X.pend.map((c) => `N(${colName(c)}{r})`).join('+'); const ch = [];
-  for (const r of [].concat(...t.rows.values())) ch.push({ si: t.si, r, c: dc, f: `N(${colName(X.tong1)}${r})-(${E.map((c) => `N(${colName(c)}${r})`).join('+')})` + (P ? `-(${P.replace(/\{r\}/g, r)})` : '') });
+  for (const r of [].concat(...t.rows.values())) { const f = `N(${colName(X.tong1)}${r})-(${E.map((c) => `N(${colName(c)}${r})`).join('+')})` + (P ? `-(${P.replace(/\{r\}/g, r)})` : ''); if (getC(t.si, r, dc).f !== f) ch.push({ si: t.si, r, c: dc, f }); }
   if (ch.length) { applyChanges(ch, false); keepF(ch); } persistSoon(); return ch.length; }
 function dStats(rows) {
   const s = { n: rows.length, ok: 0, over: 0, short: 0, none: 0, erp: 0, act: 0, pend: 0, plus: 0, minus: 0, absd: 0 };
@@ -3293,13 +3293,17 @@ function fixMetalFront() {
   persistSoon(); if (n) setTimeout(() => toast('Đã đưa các mã ASSY CASE METAL-FRONT về sheet Tồn INPUT', 'ASSY CASE METAL-FRONT 품목을 INPUT 시트로 이동', 5000), 1500); return n; }
 /* INPUT OK layout: the 4 ASSY CASE METAL-FRONT codes form their own model block "A576 · FRONT" under the last model, GH64-10208A sits with UPPER CAM UW (A57 CAM DECO) */
 function keepF(list) { for (const x of list) if (x.f) MAN.add(x.si + '|' + x.r + '|' + x.c); M.man = [...MAN]; }
+function actEmpty(nm, re) { const t = siSheet(nm); if (!t) return false; const H = siHeaders(t); const cs = Object.keys(H).filter((c) => re.test(H[c].leaf || '') && !/ton kho erp|erp 재고/.test(H[c].all)).map(Number); if (!cs.length) return false;
+  for (const rs of t.rows.values()) for (const r of rs) for (const c of cs) { const v = getC(t.si, r, c).v; if (v != null && v !== '' && v !== 0) return false; } return true; } // the actual-stock columns of this sheet hold nothing at all
 function relayInput() { const nm = 'Tồn INPUT OK'; let t = siSheet(nm); if (!t) return 0; const si = t.si, I = t.T.info; const cols = G[si].C.filter((c) => c >= 1);
   const MF = { 'GH98-50761A': ['GH98-50890A', 'GRAY', 6428], 'GH98-50761B': ['GH98-50890B', 'DARK BLUE', 5231], 'GH98-50761C': ['GH98-50890C', 'LIGHT BLUE', 905], 'GH98-50761D': ['GH98-50890D', 'VIOLET', 842] };
   const grab = (r) => { const o = {}; for (const c of cols) { const e = getC(si, r, c); if (!e.f && e.v != null && e.v !== '') o[c] = e.v; } return o; };
   const take = (codes) => { const out = []; for (const k of codes) { const rs = t.rows.get(k); if (rs) out.push({ k, v: grab(rs[0]), r: rs[0] }); } return out; };
   const del = (list) => { const rs = list.map((x) => x.r).sort((a, b) => b - a); for (const r of rs) structOp({ kind: 'row', si, at: r, n: -1 }); t = siSheet(nm); };
   const mf = take(Object.keys(MF)), up = take(['GH64-10208A']); if (!mf.length && !up.length) return 0;
-  const already = mf.length === 4 && mf.every((x, i) => x.r === t.last - 3 + i) && String(getC(si, mf[0].r, I.model).v || '').trim() === 'A576'; if (already && !up.length) return 0;
+  const aa = (t.rows.get('GH64-10208AA') || [])[0]; const upOk = !up.length || !aa || up[0].r === aa + 1;
+  const mfOk = mf.length === 4 && mf.every((x, i) => x.r === t.last - 3 + i) && String(getC(si, mf[0].r, I.model).v || '').trim() === 'A576' && String(getC(si, mf[0].r, I.name).v || '').trim() === 'FRONT';
+  if (mfOk && upOk) return 0; if (mfOk) mf.length = 0; if (upOk) up.length = 0;
   del([...mf, ...up]); const ch = [];
   const put = (r, v, skip) => { for (const c in v) if (+c !== I.model && !(skip && +c === I.name) && !getC(si, r, +c).f) ch.push({ si, r, c: +c, v: v[c] }); };
   if (up.length) { const a = (t.rows.get('GH64-10208AA') || [])[0]; const at = a ? a + 1 : t.last; structOp({ kind: 'row', si, at, n: 1 }); put(at, up[0].v); ch.push({ si, r: at, c: I.name, v: 'UPPER CAM UW' }); t = siSheet(nm); }
