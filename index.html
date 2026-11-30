@@ -284,13 +284,13 @@ body.xform .tab:not(.on){outline:2px dashed #7FD3A8;outline-offset:2px}
 .dpan h4 small{font-size:10.5px;color:var(--mut)}
 .dleg,.dh{margin-left:auto;font:500 11px var(--ui);color:var(--mut);display:flex;align-items:center;gap:5px}
 .dleg i{width:10px;height:10px;border-radius:2px;display:inline-block}.dleg i.e,.dmb i.e{background:#A3AEBF}.dleg i.a,.dmb i.a{background:#2563EB}
-.dsc{max-height:236px;overflow:auto;padding:6px 12px 8px}
+.dsc{max-height:138px;overflow:auto;padding:4px 12px 6px}.dpan{align-items:start}.dpan section .dsc:has(.dtr){max-height:none;overflow:visible}
 .dmr{display:grid;grid-template-columns:158px 1fr 80px;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid #F1F4F8;cursor:pointer;border-radius:6px}
 .dmr:hover{background:#F5F8FC}.dmg{border-bottom:1px solid #E3E8EF;padding-bottom:2px;margin-bottom:2px}.dmr.dmm{border-bottom:0}.dmr.dmm .dml{font-weight:800}.dmr.dmi{padding:2px 4px;border-bottom:0}.dmr.dmi .dml{font-weight:500;font-size:11.5px;color:#475569;padding-left:14px;display:flex;align-items:center;gap:6px;justify-content:flex-end}.dmr.dmi .dml em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.dmr.dmi .dml small{font-size:10px;color:#94A3B8;background:#F1F5F9;border-radius:8px;padding:0 5px}.dmr.dmi .dmb i{height:5px}.dmr.dmi .dmv{font-size:11.5px;font-weight:600}
 .dml{font:600 12.5px var(--ui);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dmb{display:flex;flex-direction:column;gap:2px}.dmb i{display:block;height:7px;min-width:2px;border-radius:0 4px 4px 0}
 .dmv,.dtv{font:700 13px var(--ui);text-align:right;white-space:nowrap}.neg{color:#DC2626}.pos{color:#E8890C}
-.ddn{display:flex;align-items:center;gap:18px;padding:14px 16px}.ddn svg{width:150px;height:150px;flex:none}
+.ddn{display:flex;align-items:center;gap:18px;padding:6px 16px}.ddn svg{width:126px;height:126px;flex:none}
 .dseg{cursor:pointer}.dseg:hover{stroke-width:22}
 .dnv{font:800 21px var(--ui);text-anchor:middle;fill:var(--ink)}.dnl{font:500 10px var(--ui);text-anchor:middle;fill:#2563EB}
 .dlg{flex:1;min-width:0}
@@ -2683,7 +2683,7 @@ function useWB(id) {
 /* ================= cloud sync: Cloudflare Pages Functions + D1 (/api/state) ================= */
 const CLOUD = { on: false, rev: 0, revs: {}, sent: {}, busy: false, t: null, key: localStorage.getItem('assy_edit_key') || '', st: '', needKey: false };
 const API_STATE = 'api/state';
-const APPV = 202611301010; // build of this page – a tab with an older build must not overwrite newer data
+const APPV = 202611301025; // build of this page – a tab with an older build must not overwrite newer data
 function cloudLocal() { if (M) M.man = [...MAN]; for (const m of STATE.months) m.appv = Math.max(m.appv || 0, APPV); const o = { meta: JSON.stringify({ order: STATE.months.map((m) => m.id), removedWb: STATE.removedWb || [] }) };
   for (const m of STATE.months) o['m:' + m.id] = JSON.stringify(m, (k, v) => k === '_renum' ? undefined : v);
   for (const v of (STATE.versions || [])) o['v:' + v.id] = JSON.stringify(v); return o; }
