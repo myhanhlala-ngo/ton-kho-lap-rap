@@ -1791,8 +1791,8 @@ function loadMonth(id, keepSync) {
         if (t.T.ok) { o.ok += num(getC(t.si, r, t.T.ok).v); o.hasOk = true; } if (t.T.ng) { o.ng += num(getC(t.si, r, t.T.ng).v); o.hasNg = true; } carry.set(k, o); rs.push(r); } }
       rs.sort((a, b) => b - a); let i = 0; while (i < rs.length) { let j = i; while (j + 1 < rs.length && rs[j + 1] === rs[j] - 1) j++; structOp({ kind: 'row', si: t.si, at: rs[j], n: -(j - i + 1) }); i = j + 1; } }
     const vt = siSheet('Tồn Vật tư'); const add = vt ? [...carry.values()].filter((x) => !vt.rows.has(x.code.toUpperCase())) : [];
-    if (vt && add.length && vt.last) { structOp({ kind: 'row', si: vt.si, at: vt.last, n: add.length }); const I = vt.T.info, ch = [];
-      add.forEach((x, i) => { const r0 = vt.last + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(vt.si, r0, c).f) ch.push({ si: vt.si, r: r0, c, v }); };
+    if (vt && add.length && vt.last) { appendRows(vt.si, vt.last, add.length); const I = vt.T.info, ch = [];
+      add.forEach((x, i) => { const r0 = vt.last + 1 + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(vt.si, r0, c).f) ch.push({ si: vt.si, r: r0, c, v }); };
         set(I.code, x.code); set(I.name, x.name); set(I.model, x.model); set(I.unit, 'EA'); set(I.loc, 'AASI'); if (x.hasOk) set(vt.T.ok, x.ok); if (x.hasNg) set(vt.T.ng, x.ng); });
       if (ch.length) applyChanges(ch, false); }
     if (vt) for (const x of carry.values()) if (vt.rows.has(x.code.toUpperCase())) { const ch = []; for (const r0 of vt.rows.get(x.code.toUpperCase())) { if (x.hasOk && vt.T.ok && getC(vt.si, r0, vt.T.ok).v == null) ch.push({ si: vt.si, r: r0, c: vt.T.ok, v: x.ok }); if (x.hasNg && vt.T.ng && getC(vt.si, r0, vt.T.ng).v == null) ch.push({ si: vt.si, r: r0, c: vt.T.ng, v: x.ng }); } if (ch.length) applyChanges(ch, false); }
@@ -1803,8 +1803,8 @@ function loadMonth(id, keepSync) {
       for (const [k, rows] of t.rows) if (!want.has(k)) rs.push(...rows); const keep = rs.length < [].concat(...t.rows.values()).length; rs.sort((a, b) => b - a);
       if (keep) { let i = 0; while (i < rs.length) { let j = i; while (j + 1 < rs.length && rs[j + 1] === rs[j] - 1) j++; structOp({ kind: 'row', si: t.si, at: rs[j], n: -(j - i + 1) }); i = j + 1; } }
       let t2 = siSheet('Tồn RMA'); const add = MODEL.rmaSeed.rows.filter((x) => !t2.rows.has(x.code.toUpperCase()));
-      if (add.length && t2.last) { structOp({ kind: 'row', si: t2.si, at: t2.last, n: add.length }); const I = t2.T.info, ch = [];
-        add.forEach((x, i) => { const r0 = t2.last + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t2.si, r0, c).f) ch.push({ si: t2.si, r: r0, c, v }); };
+      if (add.length && t2.last) { appendRows(t2.si, t2.last, add.length); const I = t2.T.info, ch = [];
+        add.forEach((x, i) => { const r0 = t2.last + 1 + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t2.si, r0, c).f) ch.push({ si: t2.si, r: r0, c, v }); };
           set(I.code, x.code); set(I.name, x.name); set(I.model, x.model); set(I.color, x.color); set(I.unit, x.unit || 'EA'); set(I.loc, 'AASO'); });
         if (ch.length) applyChanges(ch, false); }
       t2 = siSheet('Tồn RMA'); const ch = []; for (const x of MODEL.rmaSeed.rows) for (const r0 of (t2.rows.get(x.code.toUpperCase()) || [])) { if (t2.T.ok) ch.push({ si: t2.si, r: r0, c: t2.T.ok, v: x.ok }); if (t2.T.ng) ch.push({ si: t2.si, r: r0, c: t2.T.ng, v: x.ng }); }
@@ -2001,11 +2001,14 @@ async function applyWorkbook(buf, fname, auto) {
   const skipped = [];
   for (const [si] of [...matched]) { const g = G[si]; if (!g) continue; const f0 = firstDataRow(si) || 6; const ws = matched.get(si); let tot = 0, eq = 0;
     for (let r = 1; r < f0; r++) for (const c of g.C) { const v = getC(si, r, c).v; if (typeof v !== 'string' || !v.trim()) continue; tot++; const x = ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })]; if (x && String(x.v ?? '').replace(/\s+/g, ' ').trim() === v.replace(/\s+/g, ' ').trim()) eq++; }
-    if (tot >= 3 && eq / tot < 0.95) { matched.delete(si); skipped.push(MODEL.sheets[si].name.trim()); } }
+    if (tot >= 3 && eq / tot < 0.95) { matched.delete(si); skipped.push(MODEL.sheets[si].name.trim()); continue; }
+    // rows added / removed / moved here: the same row number no longer holds the same code → positional load would scramble the table
+    try { const nm = MODEL.sheets[si].name.trim(), t = siSheet(nm), cc = t && t.T.info.code; if (cc) { let n = 0, bad = 0; for (const rs of t.rows.values()) for (const r of rs) { n++; const x = ws[XLSX.utils.encode_cell({ r: r - 1, c: cc - 1 })];
+      if (String(x ? x.v ?? '' : '').trim().toUpperCase() !== String(getC(si, r, cc).v ?? '').trim().toUpperCase()) bad++; } if (n && bad > Math.max(0, n * 0.02)) { matched.delete(si); skipped.push(nm); } } } catch (e) {} }
   if (!auto && matched.size > 1) { const GRP = curGroup(); const mine = [...matched.keys()].filter((si) => GRP && GRP.has(MODEL.sheets[si].name.trim()));
     if (mine.length && mine.length < matched.size) { const r = await ask(t2('Nạp file Excel gốc', '원본 엑셀 반영'), `<div style="font-size:13px">${t2(`File <b>${esc(fname)}</b> có ${matched.size} sheet trùng tên. Áp dụng cho:`, `${matched.size}개 시트가 일치합니다. 적용 범위:`)}<div style="margin-top:6px;color:#475569">${[...matched.keys()].map((si) => esc(MODEL.sheets[si].name.trim())).join(' · ')}</div></div>`, [{ k: 'scopeCur', p: 1 }, { k: 'scopeAll' }, { k: 'cancel' }]);
       if (!r || r.btn === 'cancel') return false; if (r.btn === 'scopeCur') for (const si of [...matched.keys()]) if (!mine.includes(si)) matched.delete(si); } }
-  if (!matched.size) { if (skipped.length) toast(`Không nạp: bố cục file khác bảng hiện tại (${skipped.join(', ')})`, `파일 구성이 현재 표와 달라 반영하지 않음: ${skipped.join(', ')}`, 6000); return false; }
+  if (!matched.size) { if (skipped.length) toast(`Không nạp để giữ nguyên bảng đã chỉnh (thêm/xóa dòng, cột): ${skipped.join(', ')} – dùng “Upload dữ liệu” để cập nhật số theo mã hàng`, `파일 구성이 현재 표와 달라 반영하지 않음: ${skipped.join(', ')}`, 6000); return false; }
   const nd = {}; let oldFile = false; for (const k in M.diff) if (!matched.has(+k.split('|')[0])) nd[k] = M.diff[k];
   for (const [si, ws] of matched) { const fc = new Map();
     for (const a in ws) { if (a[0] === '!') continue; const x = cellFromSJS(ws[a]); if (!x || (x[0] == null && !x[1])) continue; const d = XLSX.utils.decode_cell(a); fc.set(si + '|' + (d.r + 1) + '|' + (d.c + 1), x); }
@@ -2680,7 +2683,7 @@ function useWB(id) {
 /* ================= cloud sync: Cloudflare Pages Functions + D1 (/api/state) ================= */
 const CLOUD = { on: false, rev: 0, revs: {}, sent: {}, busy: false, t: null, key: localStorage.getItem('assy_edit_key') || '', st: '', needKey: false };
 const API_STATE = 'api/state';
-const APPV = 202611300945; // build of this page – a tab with an older build must not overwrite newer data
+const APPV = 202611301000; // build of this page – a tab with an older build must not overwrite newer data
 function cloudLocal() { if (M) M.man = [...MAN]; for (const m of STATE.months) m.appv = Math.max(m.appv || 0, APPV); const o = { meta: JSON.stringify({ order: STATE.months.map((m) => m.id), removedWb: STATE.removedWb || [] }) };
   for (const m of STATE.months) o['m:' + m.id] = JSON.stringify(m, (k, v) => k === '_renum' ? undefined : v);
   for (const v of (STATE.versions || [])) o['v:' + v.id] = JSON.stringify(v); return o; }
@@ -2846,7 +2849,7 @@ const DW = [
   { k: 'out', sheet: 'Tồn OUT', vi: 'Tồn thành phẩm', ko: '완제품 재고 · AASO', model: 2, code: 3, name: 4,
     sub: [{ k: 'out', sheet: 'Tồn OUT', vi: 'Tồn Output', ko: 'Output 재고 (BIN AASO 제외)', dot: '#2563EB', erp: [8, 9], act: (n) => n(14) + n(15) - n(16), inp: [11, 12, 13, 15, 16], fE: 'ERP = H + I', fA: 'Thực tế = N + O − P' },
       { k: 'rma', sheet: 'Tồn RMA', vi: 'Tồn RMA', ko: 'RMA 재고 (BIN AASO)', dot: '#D97706', erp: [8, 9], act: (n) => n(14) + n(15) - n(16), inp: [11, 12, 13, 15, 16], fE: 'ERP = H + I', fA: 'Thực tế = N + O − P' }] }];
-const DST = { sub: { inp: 'ok', out: 'out' }, q: '', model: '', item: '', key: '', st: '', diffOnly: false, fold: localStorage.getItem('inv_dash_fold') === '1' };
+const DST = { sub: { inp: 'ok', out: 'out' }, q: '', model: '', item: '', grp: '', key: '', st: '', diffOnly: false, fold: localStorage.getItem('inv_dash_fold') === '1' };
 const STC = { ok: ['Khớp', '일치', '#1F9D55'], over: ['Thừa', '과잉', '#E8890C'], short: ['Thiếu', '부족', '#DC2626'], none: ['Chưa kiểm', '미실사', '#B8C2D0'] };
 const dl = (vi, ko) => LANG === 'ko' ? ko : LANG === 'vi' ? vi : `${vi} <small>${ko}</small>`;
 const lt = (vi, ko) => LANG === 'ko' ? ko : vi;
@@ -2858,7 +2861,7 @@ function dRows(w, sub) {
   const si = dSheetIdx(sub.sheet || w.sheet); if (si < 0 || !G[si]) return [];
   const out = []; const blank = (v) => v == null || v === ''; const mc = (c) => opCol(si, c); const nmS = (sub.sheet || w.sheet);
   const T = siT(nmS); const cc = T ? T.info.code : mc(w.code), nc = T ? T.info.name : mc(w.name), mdc = T ? T.info.model : mc(w.model);
-  const t = siSheet(nmS); const rowsOk = t ? new Set([].concat(...t.rows.values())) : null; let no = 0; let pItem = '', pModel = ''; const rawItem = !!(T && T.info.codeTP);
+  const t = siSheet(nmS); const rowsOk = t ? new Set([].concat(...t.rows.values())) : null; let no = 0; let pItem = '', pModel = ''; const rawItem = !!(T && T.info.codeTP); const TPI = rawItem ? new Map() : dTpItems();
   const HX = t ? dHdrCols(t) : {}; const np = (r, c) => { const v = getC(si, r, c).v; return typeof v === 'number' ? v : 0; };
   for (const r of G[si].R) {
     const code = getC(si, r, cc).v; if ((rowsOk && !rowsOk.has(r)) || blank(code)) continue; no++;
@@ -2867,7 +2870,7 @@ function dRows(w, sub) {
     const erp = sub.erp.reduce((a, c) => a + n(c), 0), act = HX.tong1 ? np(r, HX.tong1) : sub.act(n), pend = HX.tong1 ? HX.pend.reduce((a, c) => a + np(r, c), 0) : 0, diff = act - erp - pend;
     const st = erpBlank && !filled ? 'none' : Math.abs(diff) < 1e-9 ? 'ok' : diff > 0 ? 'over' : 'short';
     let model = String(getC(si, r, mdc).v ?? '').trim().replace(/;+$/, ''); if (!model) model = pModel; pModel = model; const nm9 = String(getC(si, r, nc).v ?? '');
-    let item = rawItem ? nm9.trim().toUpperCase() : dItem(nm9); if (!item) item = pItem; pItem = item;
+    let item = rawItem ? nm9.trim().toUpperCase() : (TPI.get(String(code).trim().toUpperCase()) || dItem(nm9)); if (!item) item = pItem; pItem = item;
     out.push({ si, r, no, code: String(code), name: nm9, raw: rawItem, item: item || '—', model: model || '—', erp, act: st === 'none' ? 0 : act, pend: st === 'none' ? 0 : pend, diff: st === 'none' ? 0 : diff, st });
   }
   return out;
@@ -2910,22 +2913,26 @@ function dDonut(s) {
   const rows = ['ok', 'over', 'short', 'none'].map((k) => `<div class="dlr" data-st="${k}"><i style="background:${STC[k][2]}"></i><span>${lt(STC[k][0], STC[k][1])}${LANG === 'both' ? ` <small>${STC[k][1]}</small>` : ''}</span><b>${s[k]}</b><em>${dpct(s[k] / tot)}%</em></div>`).join('');
   return `<div class="ddn"><svg viewBox="0 0 140 140"><circle r="${R}" cx="70" cy="70" fill="none" stroke="#EEF1F6" stroke-width="18"/>${seg.join('')}<text x="70" y="70" class="dnv">${dpct(s.accCode)}%</text><text x="70" y="88" class="dnl">${lt('Chính xác', '정확도')}</text></svg><div class="dlg">${rows}</div></div>`;
 }
-const DITEM = [[/\bREAR\b/, 'REAR'], [/\bFRONT\b/, 'FRONT'], [/CAM/, 'CAM'], [/SPK|SPEAKER/, 'SPK'], [/\bANT\b/, 'ANT'], [/\bMIC\b/, 'MIC'], [/USB/, 'USB'], [/\bKEY\b|VOLUME|POWER/, 'KEY'], [/LABEL|QR/, 'LABEL'], [/WINDOW|TOF|LED/, 'WINDOW'],
+const DITEM = [[/\bREAR\b/, 'REAR'], [/\bFRONT\b/, 'FRONT'], [/CAM DECO/, 'CAM DECO'], [/CAM/, 'CAM'], [/SPK|SPEAKER/, 'SPK'], [/\bANT\b/, 'ANT'], [/\bMIC\b/, 'MIC'], [/USB/, 'USB'], [/\bKEY\b|VOLUME|POWER/, 'KEY'], [/LABEL|QR/, 'LABEL'], [/WINDOW|TOF|LED/, 'WINDOW'],
   [/VINYL/, 'VINYL'], [/BOX|TRAY/, 'BOX/TRAY'], [/MID/, 'MID'], [/BRK|BRACKET/, 'BRK'], [/PCB|FPCB/, 'PCB'], [/SPONGE/, 'SPONGE'], [/TAPE/, 'TAPE']];
+function dTpItems() { // finished-good code → FRONT / REAR, taken from the INPUT table (CODE THÀNH PHẨM + ITEM)
+  const o = new Map(); try { const nm = 'Tồn INPUT OK', t = siSheet(nm), I = siT(nm).info; if (!t || !I.codeTP) return o; let pi = '';
+    for (const rs of t.rows.values()) for (const r of rs) { const it = String(getC(t.si, r, I.name).v ?? '').trim().toUpperCase() || pi; pi = it; const m = /\bREAR\b/.test(it) ? 'REAR' : /\bFRONT\b/.test(it) ? 'FRONT' : '';
+      if (m) for (const c of String(getC(t.si, r, I.codeTP).v ?? '').split(/[\/,;\s]+/)) if (c.trim()) o.set(c.trim().toUpperCase(), m); } } catch (e) {} return o; }
 function dItem(name) { const s9 = String(name || '').toUpperCase(); const t9 = s9.includes(';') ? s9.slice(s9.indexOf(';') + 1) : s9; if (!t9.trim()) return ''; for (const [re, k] of DITEM) if (re.test(t9)) return k; return 'KHÁC'; }
-const DM_ALIAS = { 'A57 CAM DECO': 'A576 CAM DECO' }; // chart label for a model group shown without item detail
+const DM_ALIAS = { 'A57 CAM DECO': 'A576 CAM DECO' }; // a whole model group shown as one line
+/* one chart line per group: MODEL + ITEM (A185 FRONT · A185 REAR · I610 CAM DECO …); SM-Q5xx brackets together as Q500 BRK */
+function dGrp(x) { const k = x.model || '—'; if (DM_ALIAS[k]) return DM_ALIAS[k];
+  let it = x.item || ''; if (/^SM-Q5\d\d/i.test(k)) return 'Q500 ' + (it && it !== '—' && it !== 'KHÁC' ? it : 'BRK');
+  if (x.raw) { const u = it.toUpperCase(); it = /CAM/.test(u) ? 'CAM DECO' : /FRONT DECO/.test(u) ? 'FRONT DECO' : /REAR DECO/.test(u) ? 'REAR DECO' : /WINDOW|\bLED\b|\bTOF\b/.test(u) ? 'WINDOW' : it; }
+  return it && it !== '—' && it !== 'KHÁC' && !k.toUpperCase().includes(it) ? k + ' ' + it : k; }
 function dModel(rows) {
-  const m = new Map(); for (const x of rows) { const o = m.get(x.model) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; o.erp += x.erp; o.act += x.act; o.diff += x.diff; o.n++; if (x.st === 'over' || x.st === 'short') o.bad++; m.set(x.model, o); }
+  const m = new Map(); for (const x of rows) { const g = dGrp(x); const o = m.get(g) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; o.erp += x.erp; o.act += x.act; o.diff += x.diff; o.n++; if (x.st === 'over' || x.st === 'short') o.bad++; m.set(g, o); }
   const list = [...m].sort((a, b) => a[0].localeCompare(b[0])); const mx = Math.max(1, ...list.map(([, o]) => Math.max(o.erp, o.act)));
   if (!list.length) return '<div class="dempty">—</div>';
-  const line = (cls, k, lab, o, tip, ik) => `<div class="dmr${cls}${DST.model === k && DST.item === (ik || '') ? ' on' : ''}" data-model="${esc(k)}" data-item="${esc(ik || '')}" data-tip="${esc(tip)}|ERP ${dn(o.erp)} · Thực tế ${dn(o.act)} · Lệch ${dsn(o.diff)} · ${o.n} mã (${o.bad} lệch)">
-    <span class="dml">${lab}</span><span class="dmb"><i class="e" style="width:${o.erp / mx * 100}%"></i><i class="a" style="width:${o.act / mx * 100}%"></i></span>
-    <span class="dmv ${o.diff < 0 ? 'neg' : o.diff > 0 ? 'pos' : ''}">${dsn(o.diff)}</span></div>`;
-  return list.map(([k, o]) => { const it = new Map(); for (const x of rows) if (x.model === k) { const q = it.get(x.item) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; q.erp += x.erp; q.act += x.act; q.diff += x.diff; q.n++; if (x.st === 'over' || x.st === 'short') q.bad++; it.set(x.item, q); }
-    const items = [...it].sort((a, b) => a[0].localeCompare(b[0])); // each model, then its items (FRONT / REAR / CAM …)
-    const one = rows[0] && rows[0].raw && items.length === 1 && items[0][0] !== '—' && !k.toUpperCase().includes(items[0][0]); // a model with one item: one line "A576 FRONT"
-    if (DM_ALIAS[k] || one) { const lab = DM_ALIAS[k] || k + ' ' + items[0][0]; return `<div class="dmg">` + line(' dmm', k, esc(lab), o, lab) + `</div>`; } // group shown as one line, no item rows
-    return `<div class="dmg">` + line(' dmm', k, esc(k), o, k) + (items.length > 1 || (items[0] && items[0][0] !== '—') ? items.map(([ik, q]) => line(' dmi', k, `<em>${esc(ik)}</em><small>${q.n}</small>`, q, k + ' › ' + ik, ik)).join('') : '') + `</div>`; }).join('');
+  return list.map(([g, o]) => `<div class="dmr dmm${DST.grp === g ? ' on' : ''}" data-grp="${esc(g)}" data-tip="${esc(g)}|ERP ${dn(o.erp)} · Thực tế ${dn(o.act)} · Lệch ${dsn(o.diff)} · ${o.n} mã (${o.bad} lệch)">
+    <span class="dml">${esc(g)}</span><span class="dmb"><i class="e" style="width:${o.erp / mx * 100}%"></i><i class="a" style="width:${o.act / mx * 100}%"></i></span>
+    <span class="dmv ${o.diff < 0 ? 'neg' : o.diff > 0 ? 'pos' : ''}">${dsn(o.diff)}</span></div>`).join('');
 }
 function dTop(rows) {
   const t = rows.filter((x) => x.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 5); if (!t.length) return `<div class="dempty">${dl('Không có mã chênh lệch', '차이 품목 없음')}</div>`;
@@ -2978,13 +2985,13 @@ function dFilter(ctx) { // hide sheet rows not matching the toolbar filters
   for (const k in G) for (const tr of G[k].trs) if (tr._dh) { tr.style.display = ''; tr._dh = false; }
   for (const k in G) { const s9 = sheetsEls[k]; if (s9) s9.classList.remove('dfilt'); }
   if (!ctx || ctx.overview) return; const key = String(ctx.rows[0] ? ctx.rows[0].si : '') + '|' + (ctx.sub ? ctx.sub.k : '');
-  if (DST.key && DST.key !== key) { DST.q = ''; DST.model = ''; DST.item = ''; DST.st = ''; DST.diffOnly = false; const a9 = $('#dq'); if (a9) a9.value = ''; const b9 = $('#dmodel'); if (b9) b9.value = ''; const c9 = $('#dstat'); if (c9) c9.value = ''; const d9 = $('#ddiff'); if (d9) d9.checked = false; } // another sheet: no leftover filter hides its rows
-  DST.key = key; if (DST.model && !ctx.rows.some((x) => x.model === DST.model)) { DST.model = ''; DST.item = ''; }
+  if (DST.key && DST.key !== key) { DST.q = ''; DST.model = ''; DST.item = ''; DST.grp = ''; DST.st = ''; DST.diffOnly = false; const a9 = $('#dq'); if (a9) a9.value = ''; const b9 = $('#dmodel'); if (b9) b9.value = ''; const c9 = $('#dstat'); if (c9) c9.value = ''; const d9 = $('#ddiff'); if (d9) d9.checked = false; } // another sheet: no leftover filter hides its rows
+  DST.key = key; if (DST.model && !ctx.rows.some((x) => x.model === DST.model)) DST.model = ''; if (DST.grp && !ctx.rows.some((x) => dGrp(x) === DST.grp)) DST.grp = '';
   const q = DST.q.trim().toLowerCase(); let shown = 0;
-  for (const x of ctx.rows) { const ok = (!q || (x.code + ' ' + x.name + ' ' + x.model).toLowerCase().includes(q)) && (!DST.model || x.model === DST.model) && (!DST.item || x.item === DST.item) && (!DST.st || x.st === DST.st) && (!DST.diffOnly || x.diff);
+  for (const x of ctx.rows) { const ok = (!q || (x.code + ' ' + x.name + ' ' + x.model).toLowerCase().includes(q)) && (!DST.model || x.model === DST.model) && (!DST.grp || dGrp(x) === DST.grp) && (!DST.st || x.st === DST.st) && (!DST.diffOnly || x.diff);
     const g = G[x.si]; const i = g.R.indexOf(x.r); const tr = g.trs[i]; if (!tr) continue; if (!ok) { tr.style.display = 'none'; tr._dh = true; } else shown++; }
   const c = $('#dcnt'); if (c) c.textContent = `${shown}/${ctx.rows.length}`;
-  const on = shown < ctx.rows.length; const fb = $('#dfclr'); if (fb) { fb.hidden = !on; const parts = [DST.model && 'Model ' + DST.model + (DST.item ? ' › ' + DST.item : ''), DST.st && STC[DST.st] && STC[DST.st][0], DST.diffOnly && dl('Chỉ mã lệch', '차이만'), DST.q && '“' + DST.q + '”'].filter(Boolean);
+  const on = shown < ctx.rows.length; const fb = $('#dfclr'); if (fb) { fb.hidden = !on; const parts = [DST.model && 'Model ' + DST.model, DST.grp, DST.st && STC[DST.st] && STC[DST.st][0], DST.diffOnly && dl('Chỉ mã lệch', '차이만'), DST.q && '“' + DST.q + '”'].filter(Boolean);
     fb.innerHTML = `<b>${dl('Đang lọc', '필터 중')}:</b> ${esc(parts.join(' · '))} <u>✕ ${dl('Bỏ lọc · hiện tất cả', '필터 해제')}</u>`; }
   if (on && ctx.rows[0]) { const s9 = sheetsEls[ctx.rows[0].si]; if (s9) s9.classList.add('dfilt'); } // Excel style: row numbers turn blue while rows are filtered
 }
@@ -3002,8 +3009,8 @@ document.addEventListener('click', (e) => {
   const sb = e.target.closest('.ds'); if (sb) { const ctx = dCur(); const w = ctx && ctx.w; if (!w) return; const x = w.sub.find((y) => y.k === sb.dataset.sub); DST.sub[w.k] = x.k; DST.st = ''; DST.model = ''; if (x.sheet && dSheetIdx(x.sheet) !== CUR.si) showSheet(dSheetIdx(x.sheet)); else dRender(); return; }
   if (e.target.closest('.dfold')) { DST.fold = !DST.fold; localStorage.setItem('inv_dash_fold', DST.fold ? '1' : '0'); dRender(); return; }
   const tr = e.target.closest('.dtr'); if (tr) { dGoRow(+tr.dataset.si, +tr.dataset.r); return; }
-  if (e.target.closest('#dfclr')) { DST.q = ''; DST.model = ''; DST.item = ''; DST.st = ''; DST.diffOnly = false; dRender(); return; }
-  const mr = e.target.closest('.dmr'); if (mr && !dCur().overview) { const it = mr.dataset.item || ''; if (DST.model === mr.dataset.model && DST.item === it) { DST.model = ''; DST.item = ''; } else { DST.model = mr.dataset.model; DST.item = it; } dRender(); return; }
+  if (e.target.closest('#dfclr')) { DST.q = ''; DST.model = ''; DST.item = ''; DST.grp = ''; DST.st = ''; DST.diffOnly = false; dRender(); return; }
+  const mr = e.target.closest('.dmr'); if (mr && !dCur().overview) { DST.grp = DST.grp === mr.dataset.grp ? '' : mr.dataset.grp; dRender(); return; }
   const lr = e.target.closest('.dlr'); if (lr && !dCur().overview) { DST.st = DST.st === lr.dataset.st ? '' : lr.dataset.st; dRender(); return; }
   const a = e.target.closest('[data-act]'); if (a) { if (a.dataset.act === 'load') smartImportPick(false); else if (!EDITMODE) $('#edit').click(); }
 });
@@ -3288,13 +3295,20 @@ function fixMetalFront() {
   if (M.metalFix !== 'mf-1') for (const x of METAL_FRONT) if (!carry.has(x.code)) { const ok = siSheet('Tồn INPUT OK'); if (ok && !ok.rows.has(x.code)) carry.set(x.code, Object.assign({}, x)); }
   M.metalFix = 'mf-1'; if (!carry.size) return 0; let n = 0;
   for (const nm of ['Tồn INPUT OK', 'Tồn INPUT NG']) { const t = siSheet(nm); if (!t || !t.last) continue; const add = [...carry.values()].filter((x) => !t.rows.has(x.code.toUpperCase())); if (!add.length) continue;
-    const T9 = siT(nm), I = T9.info; structOp({ kind: 'row', si: t.si, at: t.last, n: add.length }); const ch = [];
-    add.forEach((x, i) => { const r0 = t.last + i; const known = METAL_FRONT.find((m) => m.code === x.code) || {}; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t.si, r0, c).f) ch.push({ si: t.si, r: r0, c, v }); };
+    const T9 = siT(nm), I = T9.info; appendRows(t.si, t.last, add.length); const ch = [];
+    add.forEach((x, i) => { const r0 = t.last + 1 + i; const known = METAL_FRONT.find((m) => m.code === x.code) || {}; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t.si, r0, c).f) ch.push({ si: t.si, r: r0, c, v }); };
       set(I.code, x.code); set(I.name, String(x.name || known.name || '').replace(/^[^;]*;\s*/, '')); set(I.model, known.model || x.model); set(I.color, x.color || known.color); set(I.unit, 'EA'); set(I.loc, 'AASI');
       if (T9.ok) ch.push({ si: t.si, r: r0, c: T9.ok, v: x.ok || known.ok || 0 }); if (T9.ng) ch.push({ si: t.si, r: r0, c: T9.ng, v: x.ng || known.ng || 0 }); });
     if (ch.length) applyChanges(ch, false); n += add.length; }
   persistSoon(); if (n) setTimeout(() => toast('Đã đưa các mã ASSY CASE METAL-FRONT về sheet Tồn INPUT', 'ASSY CASE METAL-FRONT 품목을 INPUT 시트로 이동', 5000), 1500); return n; }
 /* INPUT OK layout: the 4 ASSY CASE METAL-FRONT codes form their own model block "A576 · FRONT" under the last model, GH64-10208A sits with UPPER CAM UW (A57 CAM DECO) */
+/* new rows always go UNDER the last data row (never inside a model's merged block); they get the row formulas of the row above and the total row is stretched to them */
+function appendRows(si, last, n) { if (!n) return; structOp({ kind: 'row', si, at: last + 1, n }); const cols = G[si].C, ch = [];
+  const sh = (f, a, b) => f.replace(new RegExp('(^|[^A-Za-z0-9_$])(\\$?[A-Z]{1,3})' + a + '(?![0-9])', 'g'), '$1$2' + b);
+  for (let i = 0; i < n; i++) { const r = last + 1 + i; for (const c of cols) { const f = getC(si, last, c).f; if (f && !getC(si, r, c).f) ch.push({ si, r, c, f: sh(f, last, r) }); } }
+  for (let tr = last + 1 + n; tr <= last + n + 3; tr++) for (const c of cols) { const f = getC(si, tr, c).f; if (!f) continue;
+    const f2 = f.replace(new RegExp('(\\$?[A-Z]{1,3}\\$?\\d+:\\$?[A-Z]{1,3}\\$?)' + last + '(?![0-9])', 'g'), '$1' + (last + n)); if (f2 !== f) ch.push({ si, r: tr, c, f: f2 }); }
+  if (ch.length) { applyChanges(ch, false); keepF(ch); } }
 function keepF(list) { for (const x of list) if (x.f) MAN.add(x.si + '|' + x.r + '|' + x.c); M.man = [...MAN]; }
 function actEmpty(nm, re) { const t = siSheet(nm); if (!t) return false; const H = siHeaders(t); const cs = Object.keys(H).filter((c) => re.test(H[c].leaf || '') && !/ton kho erp|erp 재고/.test(H[c].all)).map(Number); if (!cs.length) return false;
   for (const rs of t.rows.values()) for (const r of rs) for (const c of cs) { const v = getC(t.si, r, c).v; if (v != null && v !== '' && v !== 0) return false; } return true; } // the actual-stock columns of this sheet hold nothing at all
@@ -3325,8 +3339,8 @@ function applyInpSeed(list) { const nm = 'Tồn INPUT OK'; let t = siSheet(nm); 
   const KEYS = { kho: /단품 창고|ton tai kho/, line: /단품 공정|ton line/, tam: /phieu nhap tam|임시 입고/ };
   const colsOf = (t) => { const H = siHeaders(t), o = {}; for (const k in KEYS) { const c = +Object.keys(H).find((c) => !H[c].f && KEYS[k].test(H[c].leaf || '') && !/ton kho erp|erp 재고/.test(H[c].all)); if (c) o[k] = c; } return o; };
   const add = list.filter((x) => !t.rows.has(x.code.toUpperCase()) && Object.values(x.v).some((v) => v != null));
-  if (add.length && t.last) { structOp({ kind: 'row', si: t.si, at: t.last, n: add.length }); const I = siT(nm).info, ch = [];
-    add.forEach((x, i) => { const r0 = t.last + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t.si, r0, c).f) ch.push({ si: t.si, r: r0, c, v }); };
+  if (add.length && t.last) { appendRows(t.si, t.last, add.length); const I = siT(nm).info, ch = [];
+    add.forEach((x, i) => { const r0 = t.last + 1 + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t.si, r0, c).f) ch.push({ si: t.si, r: r0, c, v }); };
       set(I.code, x.code); set(I.name, x.name); set(I.model, x.model); set(I.color, x.color); set(I.unit, 'EA'); set(I.loc, 'AASI'); });
     if (ch.length) applyChanges(ch, false); t = siSheet(nm); }
   const C = colsOf(t), ch = []; let n = 0;
@@ -3342,8 +3356,8 @@ function applyActSeed(list) {
   const colsOf = (t) => { const H = siHeaders(t), o = {}; for (const k in KEYS) { const c = +Object.keys(H).find((c) => !H[c].f && KEYS[k].test(H[c].leaf || '') && !/ton kho erp|erp 재고/.test(H[c].all)); if (c) o[k] = c; } return o; };
   const where = (code) => { for (const nm of ['Tồn Vật tư', 'TRAY BOX']) { const t = siSheet(nm); if (t && t.rows.has(code)) return nm; } return null; };
   const add = {}; for (const x of list) { const k = x.code.toUpperCase(); if (where(k)) continue; const nm = /^RA99/.test(k) ? 'TRAY BOX' : 'Tồn Vật tư'; (add[nm] = add[nm] || []).push(x); }
-  for (const nm in add) { const t = siSheet(nm); if (!t || !t.last) continue; const L = add[nm]; structOp({ kind: 'row', si: t.si, at: t.last, n: L.length }); const I = t.T.info, ch = [];
-    L.forEach((x, i) => { const r0 = t.last + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t.si, r0, c).f) ch.push({ si: t.si, r: r0, c, v }); };
+  for (const nm in add) { const t = siSheet(nm); if (!t || !t.last) continue; const L = add[nm]; appendRows(t.si, t.last, L.length); const I = t.T.info, ch = [];
+    L.forEach((x, i) => { const r0 = t.last + 1 + i; const set = (c, v) => { if (c && v != null && v !== '' && !getC(t.si, r0, c).f) ch.push({ si: t.si, r: r0, c, v }); };
       set(I.code, x.code); set(I.name, x.name); set(I.model, x.model); set(I.unit, x.unit); set(I.loc, x.loc); set(t.T.ok, x.ok); set(t.T.ng, x.ng); });
     if (ch.length) applyChanges(ch, false); }
   const ch = []; let n = 0;
@@ -3409,7 +3423,7 @@ async function smartImport(buf, fname, opt = {}) {
   if (o.neu || o.del) { const want = {}; for (const p of P.plan) { const l = o.neu ? p.neu : p.neu.filter((x) => P.plan.some((q) => q.wrong.some((w) => w.x === x))); if (l.length) want[p.t.name] = l; }
     for (const nm in want) { const T = siT(nm); if (T.pair && want[T.pair]) { const all = new Map(); for (const x of [...want[nm], ...want[T.pair]]) all.set(x.code.toUpperCase(), x); want[nm] = want[T.pair] = [...all.values()]; } }
     for (const nm in want) { const t = siSheet(nm); if (!t || !t.last) continue; const list = want[nm].filter((x) => !t.rows.has(x.code.toUpperCase())); if (!list.length) continue;
-      structOp({ kind: 'row', si: t.si, at: t.last, n: list.length }); added[nm] = { at: t.last, list, lastNo: t.lastNo }; } }
+      appendRows(t.si, t.last, list.length); added[nm] = { at: t.last + 1, list, lastNo: t.lastNo }; } }
   // 2) values
   const ch = []; let nUpd = 0, nZero = 0, nNew = 0;
   for (const nm in added) { const t = siSheet(nm), a = added[nm], T9 = siT(nm), I = T9.info;
@@ -3425,7 +3439,8 @@ async function smartImport(buf, fname, opt = {}) {
         nUpd++; }
       else if (!x && o.zero && p.zeroOk) { for (const r0 of rs) { if (T.ok && E.hasOk) ch.push({ si: t.si, r: r0, c: T.ok, v: 0 }); if (T.ng && E.hasNg) ch.push({ si: t.si, r: r0, c: T.ng, v: 0 }); } nZero++; } } }
   for (const x of tab) { const t = siSheet(x.T.t.name); for (let r = x.A.ds; r < x.A.aoa.length; r++) { const a = x.A.aoa[r] || []; const k = String(a[x.A.cc] ?? '').trim().toUpperCase(); const rs = t.rows.get(k); if (!rs) continue;
-      for (const m of x.T.map) { const v = a[m.src]; for (const r0 of rs) ch.push({ si: t.si, r: r0, c: m.c, v: v === '' ? null : (siNum(v) ?? v) }); } nUpd++; } }
+      const I9 = t.T.info || {}, info = new Set([I9.code, I9.name, I9.model, I9.unit, I9.loc, I9.color, I9.codeTP].filter(Boolean)); // name / model / unit … of an existing row and formula cells stay as edited here
+      for (const m of x.T.map) { if (info.has(m.c)) continue; const v = a[m.src]; for (const r0 of rs) if (!getC(t.si, r0, m.c).f) ch.push({ si: t.si, r: r0, c: m.c, v: v === '' ? null : (siNum(v) ?? v) }); } nUpd++; } }
   if (ch.length) applyChanges(ch, false);
   for (const nm in added) renum.add(nm); const rn = []; let nDel = 0; for (const p of P.plan) if (o.del) nDel += p.wrong.length;
   if (rn.length) applyChanges(rn, false);
