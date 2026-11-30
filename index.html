@@ -308,7 +308,7 @@ body.xform .tab:not(.on){outline:2px dashed #7FD3A8;outline-offset:2px}
 .dq svg{width:15px;height:15px;color:var(--mut)}.dq input{border:0;outline:0;font:13px var(--ui);flex:1;min-width:0}
 .dtb select{height:34px;border:1px solid #C9D2DE;border-radius:7px;font:13px var(--ui);padding:0 8px;background:#fff}
 .dchk{font:500 12.5px var(--ui);display:flex;align-items:center;gap:5px;cursor:pointer}
-#dcnt{font:700 12px var(--ui);color:var(--navy);background:#EEF2F7;padding:4px 9px;border-radius:999px}
+#dcnt{font:700 12px var(--ui);color:var(--navy);background:#EEF2F7;padding:4px 9px;border-radius:999px}#dfclr{font:600 12px var(--ui);color:#92400E;background:#FEF3C7;border:1px solid #F59E0B;padding:5px 10px;border-radius:999px;cursor:pointer;max-width:520px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dfclr u{text-decoration:none;color:#B91C1C;font-weight:700;margin-left:6px}#dfclr:hover{background:#FDE68A}.dmr.on{background:#E8F0FE;box-shadow:inset 3px 0 0 #2563EB}section.sheet.dfilt .xrn,section.sheet.dfilt .xrn *{color:#1D4ED8!important;font-weight:700}
 .dlg2{display:flex;align-items:center;gap:6px;font:500 11.5px var(--ui);color:var(--mut)}.dlg2 small{font-size:10px}
 .dlg2 i{width:13px;height:13px;border:1px solid;border-radius:3px;margin-left:8px}
 #dtip{position:fixed;z-index:90;display:none;pointer-events:none;background:#0F2747;color:#fff;font:12px/1.4 var(--ui);padding:8px 10px;border-radius:8px;box-shadow:0 8px 24px rgba(15,39,71,.3);max-width:340px}
@@ -2846,7 +2846,7 @@ const DW = [
   { k: 'out', sheet: 'Tồn OUT', vi: 'Tồn thành phẩm', ko: '완제품 재고 · AASO', model: 2, code: 3, name: 4,
     sub: [{ k: 'out', sheet: 'Tồn OUT', vi: 'Tồn Output', ko: 'Output 재고 (BIN AASO 제외)', dot: '#2563EB', erp: [8, 9], act: (n) => n(14) + n(15) - n(16), inp: [11, 12, 13, 15, 16], fE: 'ERP = H + I', fA: 'Thực tế = N + O − P' },
       { k: 'rma', sheet: 'Tồn RMA', vi: 'Tồn RMA', ko: 'RMA 재고 (BIN AASO)', dot: '#D97706', erp: [8, 9], act: (n) => n(14) + n(15) - n(16), inp: [11, 12, 13, 15, 16], fE: 'ERP = H + I', fA: 'Thực tế = N + O − P' }] }];
-const DST = { sub: { inp: 'ok', out: 'out' }, q: '', model: '', st: '', diffOnly: false, fold: localStorage.getItem('inv_dash_fold') === '1' };
+const DST = { sub: { inp: 'ok', out: 'out' }, q: '', model: '', item: '', key: '', st: '', diffOnly: false, fold: localStorage.getItem('inv_dash_fold') === '1' };
 const STC = { ok: ['Khớp', '일치', '#1F9D55'], over: ['Thừa', '과잉', '#E8890C'], short: ['Thiếu', '부족', '#DC2626'], none: ['Chưa kiểm', '미실사', '#B8C2D0'] };
 const dl = (vi, ko) => LANG === 'ko' ? ko : LANG === 'vi' ? vi : `${vi} <small>${ko}</small>`;
 const lt = (vi, ko) => LANG === 'ko' ? ko : vi;
@@ -2917,12 +2917,12 @@ function dModel(rows) {
   const m = new Map(); for (const x of rows) { const o = m.get(x.model) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; o.erp += x.erp; o.act += x.act; o.diff += x.diff; o.n++; if (x.st === 'over' || x.st === 'short') o.bad++; m.set(x.model, o); }
   const list = [...m].sort((a, b) => a[0].localeCompare(b[0])); const mx = Math.max(1, ...list.map(([, o]) => Math.max(o.erp, o.act)));
   if (!list.length) return '<div class="dempty">—</div>';
-  const line = (cls, k, lab, o, tip) => `<div class="dmr${cls}" data-model="${esc(k)}" data-tip="${esc(tip)}|ERP ${dn(o.erp)} · Thực tế ${dn(o.act)} · Lệch ${dsn(o.diff)} · ${o.n} mã (${o.bad} lệch)">
+  const line = (cls, k, lab, o, tip, ik) => `<div class="dmr${cls}${DST.model === k && DST.item === (ik || '') ? ' on' : ''}" data-model="${esc(k)}" data-item="${esc(ik || '')}" data-tip="${esc(tip)}|ERP ${dn(o.erp)} · Thực tế ${dn(o.act)} · Lệch ${dsn(o.diff)} · ${o.n} mã (${o.bad} lệch)">
     <span class="dml">${lab}</span><span class="dmb"><i class="e" style="width:${o.erp / mx * 100}%"></i><i class="a" style="width:${o.act / mx * 100}%"></i></span>
     <span class="dmv ${o.diff < 0 ? 'neg' : o.diff > 0 ? 'pos' : ''}">${dsn(o.diff)}</span></div>`;
   return list.map(([k, o]) => { const it = new Map(); for (const x of rows) if (x.model === k) { const q = it.get(x.item) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; q.erp += x.erp; q.act += x.act; q.diff += x.diff; q.n++; if (x.st === 'over' || x.st === 'short') q.bad++; it.set(x.item, q); }
     const items = [...it].sort((a, b) => a[0].localeCompare(b[0])); // each model, then its items (FRONT / REAR / CAM …)
-    return `<div class="dmg">` + line(' dmm', k, esc(k), o, k) + (items.length > 1 || (items[0] && items[0][0] !== '—') ? items.map(([ik, q]) => line(' dmi', k, `<em>${esc(ik)}</em><small>${q.n}</small>`, q, k + ' › ' + ik)).join('') : '') + `</div>`; }).join('');
+    return `<div class="dmg">` + line(' dmm', k, esc(k), o, k) + (items.length > 1 || (items[0] && items[0][0] !== '—') ? items.map(([ik, q]) => line(' dmi', k, `<em>${esc(ik)}</em><small>${q.n}</small>`, q, k + ' › ' + ik, ik)).join('') : '') + `</div>`; }).join('');
 }
 function dTop(rows) {
   const t = rows.filter((x) => x.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 10); if (!t.length) return `<div class="dempty">${dl('Không có mã chênh lệch', '차이 품목 없음')}</div>`;
@@ -2968,15 +2968,22 @@ function dToolbar(rows) {
     <label class="dq"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="dq" placeholder="Tìm mã hàng, tên hàng, model…" value="${esc(DST.q)}"></label>
     <select id="dmodel"><option value="">${LANG === 'ko' ? '전체 모델' : 'Tất cả Model'}</option>${models.map((m) => `<option ${m === DST.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
     <select id="dstat"><option value="">${LANG === 'ko' ? '전체 상태' : 'Tất cả trạng thái'}</option>${Object.keys(STC).map((k) => `<option value="${k}" ${k === DST.st ? 'selected' : ''}>${STC[k][0]} · ${STC[k][1]}</option>`).join('')}</select>
-    <label class="dchk"><input type="checkbox" id="ddiff" ${DST.diffOnly ? 'checked' : ''}> ${dl('Chỉ mã lệch', '차이만')}</label><span id="dcnt"></span>
+    <label class="dchk"><input type="checkbox" id="ddiff" ${DST.diffOnly ? 'checked' : ''}> ${dl('Chỉ mã lệch', '차이만')}</label><span id="dcnt"></span><button id="dfclr" hidden></button>
     <span class="sp"></span><span class="dlg2"><i style="background:#FFFDF0;border-color:#E9D27A"></i>${dl('Ô nhập tồn thực tế', '실사 입력')}<i style="background:#F4F7FD;border-color:#B9C6DD"></i>${dl('Số liệu ERP', '전산')}<i style="background:#FFF7E0;border-color:#E9C46A"></i>${dl('Chênh lệch', '차이')}</span></div>`;
 }
 function dFilter(ctx) { // hide sheet rows not matching the toolbar filters
   for (const k in G) for (const tr of G[k].trs) if (tr._dh) { tr.style.display = ''; tr._dh = false; }
-  if (!ctx || ctx.overview) return; const q = DST.q.trim().toLowerCase(); let shown = 0;
-  for (const x of ctx.rows) { const ok = (!q || (x.code + ' ' + x.name + ' ' + x.model).toLowerCase().includes(q)) && (!DST.model || x.model === DST.model) && (!DST.st || x.st === DST.st) && (!DST.diffOnly || x.diff);
+  for (const k in G) { const s9 = sheetsEls[k]; if (s9) s9.classList.remove('dfilt'); }
+  if (!ctx || ctx.overview) return; const key = String(ctx.rows[0] ? ctx.rows[0].si : '') + '|' + (ctx.sub ? ctx.sub.k : '');
+  if (DST.key && DST.key !== key) { DST.q = ''; DST.model = ''; DST.item = ''; DST.st = ''; DST.diffOnly = false; const a9 = $('#dq'); if (a9) a9.value = ''; const b9 = $('#dmodel'); if (b9) b9.value = ''; const c9 = $('#dstat'); if (c9) c9.value = ''; const d9 = $('#ddiff'); if (d9) d9.checked = false; } // another sheet: no leftover filter hides its rows
+  DST.key = key; if (DST.model && !ctx.rows.some((x) => x.model === DST.model)) { DST.model = ''; DST.item = ''; }
+  const q = DST.q.trim().toLowerCase(); let shown = 0;
+  for (const x of ctx.rows) { const ok = (!q || (x.code + ' ' + x.name + ' ' + x.model).toLowerCase().includes(q)) && (!DST.model || x.model === DST.model) && (!DST.item || x.item === DST.item) && (!DST.st || x.st === DST.st) && (!DST.diffOnly || x.diff);
     const g = G[x.si]; const i = g.R.indexOf(x.r); const tr = g.trs[i]; if (!tr) continue; if (!ok) { tr.style.display = 'none'; tr._dh = true; } else shown++; }
   const c = $('#dcnt'); if (c) c.textContent = `${shown}/${ctx.rows.length}`;
+  const on = shown < ctx.rows.length; const fb = $('#dfclr'); if (fb) { fb.hidden = !on; const parts = [DST.model && 'Model ' + DST.model + (DST.item ? ' › ' + DST.item : ''), DST.st && STC[DST.st] && STC[DST.st][0], DST.diffOnly && dl('Chỉ mã lệch', '차이만'), DST.q && '“' + DST.q + '”'].filter(Boolean);
+    fb.innerHTML = `<b>${dl('Đang lọc', '필터 중')}:</b> ${esc(parts.join(' · '))} <u>✕ ${dl('Bỏ lọc · hiện tất cả', '필터 해제')}</u>`; }
+  if (on && ctx.rows[0]) { const s9 = sheetsEls[ctx.rows[0].si]; if (s9) s9.classList.add('dfilt'); } // Excel style: row numbers turn blue while rows are filtered
 }
 let dashT = 0; function dashSoon() { clearTimeout(dashT); dashT = setTimeout(() => { try { dRender(); } catch (e) { console.warn('dash', e); } }, 120); }
 function dGoRow(si, r) {
@@ -2992,7 +2999,8 @@ document.addEventListener('click', (e) => {
   const sb = e.target.closest('.ds'); if (sb) { const ctx = dCur(); const w = ctx && ctx.w; if (!w) return; const x = w.sub.find((y) => y.k === sb.dataset.sub); DST.sub[w.k] = x.k; DST.st = ''; DST.model = ''; if (x.sheet && dSheetIdx(x.sheet) !== CUR.si) showSheet(dSheetIdx(x.sheet)); else dRender(); return; }
   if (e.target.closest('.dfold')) { DST.fold = !DST.fold; localStorage.setItem('inv_dash_fold', DST.fold ? '1' : '0'); dRender(); return; }
   const tr = e.target.closest('.dtr'); if (tr) { dGoRow(+tr.dataset.si, +tr.dataset.r); return; }
-  const mr = e.target.closest('.dmr'); if (mr && !dCur().overview) { DST.model = DST.model === mr.dataset.model ? '' : mr.dataset.model; dRender(); return; }
+  if (e.target.closest('#dfclr')) { DST.q = ''; DST.model = ''; DST.item = ''; DST.st = ''; DST.diffOnly = false; dRender(); return; }
+  const mr = e.target.closest('.dmr'); if (mr && !dCur().overview) { const it = mr.dataset.item || ''; if (DST.model === mr.dataset.model && DST.item === it) { DST.model = ''; DST.item = ''; } else { DST.model = mr.dataset.model; DST.item = it; } dRender(); return; }
   const lr = e.target.closest('.dlr'); if (lr && !dCur().overview) { DST.st = DST.st === lr.dataset.st ? '' : lr.dataset.st; dRender(); return; }
   const a = e.target.closest('[data-act]'); if (a) { if (a.dataset.act === 'load') smartImportPick(false); else if (!EDITMODE) $('#edit').click(); }
 });
