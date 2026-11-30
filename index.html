@@ -285,8 +285,8 @@ body.xform .tab:not(.on){outline:2px dashed #7FD3A8;outline-offset:2px}
 .dleg,.dh{margin-left:auto;font:500 11px var(--ui);color:var(--mut);display:flex;align-items:center;gap:5px}
 .dleg i{width:10px;height:10px;border-radius:2px;display:inline-block}.dleg i.e,.dmb i.e{background:#A3AEBF}.dleg i.a,.dmb i.a{background:#2563EB}
 .dsc{max-height:236px;overflow:auto;padding:6px 12px 8px}
-.dmr{display:grid;grid-template-columns:118px 1fr 88px;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid #F1F4F8;cursor:pointer;border-radius:6px}
-.dmr:hover{background:#F5F8FC}
+.dmr{display:grid;grid-template-columns:158px 1fr 80px;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid #F1F4F8;cursor:pointer;border-radius:6px}
+.dmr:hover{background:#F5F8FC}.dmg{border-bottom:1px solid #E3E8EF;padding-bottom:2px;margin-bottom:2px}.dmr.dmm{border-bottom:0}.dmr.dmm .dml{font-weight:800}.dmr.dmi{padding:2px 4px;border-bottom:0}.dmr.dmi .dml{font-weight:500;font-size:11.5px;color:#475569;padding-left:14px;display:flex;align-items:center;gap:6px;justify-content:flex-end}.dmr.dmi .dml em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.dmr.dmi .dml small{font-size:10px;color:#94A3B8;background:#F1F5F9;border-radius:8px;padding:0 5px}.dmr.dmi .dmb i{height:5px}.dmr.dmi .dmv{font-size:11.5px;font-weight:600}
 .dml{font:600 12.5px var(--ui);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dmb{display:flex;flex-direction:column;gap:2px}.dmb i{display:block;height:7px;min-width:2px;border-radius:0 4px 4px 0}
 .dmv,.dtv{font:700 13px var(--ui);text-align:right;white-space:nowrap}.neg{color:#DC2626}.pos{color:#E8890C}
@@ -2858,7 +2858,7 @@ function dRows(w, sub) {
   const si = dSheetIdx(sub.sheet || w.sheet); if (si < 0 || !G[si]) return [];
   const out = []; const blank = (v) => v == null || v === ''; const mc = (c) => opCol(si, c); const nmS = (sub.sheet || w.sheet);
   const T = siT(nmS); const cc = T ? T.info.code : mc(w.code), nc = T ? T.info.name : mc(w.name), mdc = T ? T.info.model : mc(w.model);
-  const t = siSheet(nmS); const rowsOk = t ? new Set([].concat(...t.rows.values())) : null; let no = 0;
+  const t = siSheet(nmS); const rowsOk = t ? new Set([].concat(...t.rows.values())) : null; let no = 0; let pItem = '', pModel = ''; const rawItem = !!(T && T.info.codeTP);
   const HX = t ? dHdrCols(t) : {}; const np = (r, c) => { const v = getC(si, r, c).v; return typeof v === 'number' ? v : 0; };
   for (const r of G[si].R) {
     const code = getC(si, r, cc).v; if ((rowsOk && !rowsOk.has(r)) || blank(code)) continue; no++;
@@ -2866,7 +2866,9 @@ function dRows(w, sub) {
     const erpBlank = sub.erp.every((c) => blank(getC(si, r, mc(c)).v)); const filled = sub.inp.some((c) => !blank(getC(si, r, mc(c)).v));
     const erp = sub.erp.reduce((a, c) => a + n(c), 0), act = HX.tong1 ? np(r, HX.tong1) : sub.act(n), pend = HX.tong1 ? HX.pend.reduce((a, c) => a + np(r, c), 0) : 0, diff = act - erp - pend;
     const st = erpBlank && !filled ? 'none' : Math.abs(diff) < 1e-9 ? 'ok' : diff > 0 ? 'over' : 'short';
-    out.push({ si, r, no, code: String(code), name: String(getC(si, r, nc).v ?? ''), model: String(getC(si, r, mdc).v ?? '').trim().replace(/;+$/, '') || '—', erp, act: st === 'none' ? 0 : act, pend: st === 'none' ? 0 : pend, diff: st === 'none' ? 0 : diff, st });
+    let model = String(getC(si, r, mdc).v ?? '').trim().replace(/;+$/, ''); if (!model) model = pModel; pModel = model; const nm9 = String(getC(si, r, nc).v ?? '');
+    let item = rawItem ? nm9.trim().toUpperCase() : dItem(nm9); if (!item) item = pItem; pItem = item;
+    out.push({ si, r, no, code: String(code), name: nm9, item: item || '—', model: model || '—', erp, act: st === 'none' ? 0 : act, pend: st === 'none' ? 0 : pend, diff: st === 'none' ? 0 : diff, st });
   }
   return out;
 }
@@ -2908,13 +2910,19 @@ function dDonut(s) {
   const rows = ['ok', 'over', 'short', 'none'].map((k) => `<div class="dlr" data-st="${k}"><i style="background:${STC[k][2]}"></i><span>${lt(STC[k][0], STC[k][1])}${LANG === 'both' ? ` <small>${STC[k][1]}</small>` : ''}</span><b>${s[k]}</b><em>${dpct(s[k] / tot)}%</em></div>`).join('');
   return `<div class="ddn"><svg viewBox="0 0 140 140"><circle r="${R}" cx="70" cy="70" fill="none" stroke="#EEF1F6" stroke-width="18"/>${seg.join('')}<text x="70" y="70" class="dnv">${dpct(s.accCode)}%</text><text x="70" y="88" class="dnl">${lt('Chính xác', '정확도')}</text></svg><div class="dlg">${rows}</div></div>`;
 }
+const DITEM = [[/\bREAR\b/, 'REAR'], [/\bFRONT\b/, 'FRONT'], [/CAM/, 'CAM'], [/SPK|SPEAKER/, 'SPK'], [/\bANT\b/, 'ANT'], [/\bMIC\b/, 'MIC'], [/USB/, 'USB'], [/\bKEY\b|VOLUME|POWER/, 'KEY'], [/LABEL|QR/, 'LABEL'], [/WINDOW|TOF|LED/, 'WINDOW'],
+  [/VINYL/, 'VINYL'], [/BOX|TRAY/, 'BOX/TRAY'], [/MID/, 'MID'], [/BRK|BRACKET/, 'BRK'], [/PCB|FPCB/, 'PCB'], [/SPONGE/, 'SPONGE'], [/TAPE/, 'TAPE']];
+function dItem(name) { const s9 = String(name || '').toUpperCase(); const t9 = s9.includes(';') ? s9.slice(s9.indexOf(';') + 1) : s9; if (!t9.trim()) return ''; for (const [re, k] of DITEM) if (re.test(t9)) return k; return 'KHÁC'; }
 function dModel(rows) {
   const m = new Map(); for (const x of rows) { const o = m.get(x.model) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; o.erp += x.erp; o.act += x.act; o.diff += x.diff; o.n++; if (x.st === 'over' || x.st === 'short') o.bad++; m.set(x.model, o); }
   const list = [...m].sort((a, b) => a[0].localeCompare(b[0])); const mx = Math.max(1, ...list.map(([, o]) => Math.max(o.erp, o.act)));
   if (!list.length) return '<div class="dempty">—</div>';
-  return list.map(([k, o]) => `<div class="dmr" data-model="${esc(k)}" data-tip="${esc(k)}|ERP ${dn(o.erp)} · Thực tế ${dn(o.act)} · Lệch ${dsn(o.diff)} · ${o.n} mã (${o.bad} lệch)">
-    <span class="dml">${esc(k)}</span><span class="dmb"><i class="e" style="width:${o.erp / mx * 100}%"></i><i class="a" style="width:${o.act / mx * 100}%"></i></span>
-    <span class="dmv ${o.diff < 0 ? 'neg' : o.diff > 0 ? 'pos' : ''}">${dsn(o.diff)}</span></div>`).join('');
+  const line = (cls, k, lab, o, tip) => `<div class="dmr${cls}" data-model="${esc(k)}" data-tip="${esc(tip)}|ERP ${dn(o.erp)} · Thực tế ${dn(o.act)} · Lệch ${dsn(o.diff)} · ${o.n} mã (${o.bad} lệch)">
+    <span class="dml">${lab}</span><span class="dmb"><i class="e" style="width:${o.erp / mx * 100}%"></i><i class="a" style="width:${o.act / mx * 100}%"></i></span>
+    <span class="dmv ${o.diff < 0 ? 'neg' : o.diff > 0 ? 'pos' : ''}">${dsn(o.diff)}</span></div>`;
+  return list.map(([k, o]) => { const it = new Map(); for (const x of rows) if (x.model === k) { const q = it.get(x.item) || { erp: 0, act: 0, diff: 0, n: 0, bad: 0 }; q.erp += x.erp; q.act += x.act; q.diff += x.diff; q.n++; if (x.st === 'over' || x.st === 'short') q.bad++; it.set(x.item, q); }
+    const items = [...it].sort((a, b) => a[0].localeCompare(b[0])); // each model, then its items (FRONT / REAR / CAM …)
+    return `<div class="dmg">` + line(' dmm', k, esc(k), o, k) + (items.length > 1 || (items[0] && items[0][0] !== '—') ? items.map(([ik, q]) => line(' dmi', k, `<em>${esc(ik)}</em><small>${q.n}</small>`, q, k + ' › ' + ik)).join('') : '') + `</div>`; }).join('');
 }
 function dTop(rows) {
   const t = rows.filter((x) => x.diff).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 10); if (!t.length) return `<div class="dempty">${dl('Không có mã chênh lệch', '차이 품목 없음')}</div>`;
